@@ -47,10 +47,12 @@ function hsv(h, sat, v) {
 // label colour on bright clips: FL uses near-black with a faint tint of the clip's hue
 function darkHue(c, v = 0.12) { return hsv(hue6(c), 1, v); }
 const brightness = (c) => (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
-// FL clip labels: dark text on bright clips, light text on the rest. Measured in FL 25:
-// light labels up to brightness 132, dark labels from 138 up (so the cutoff is about 135).
-const LABEL_CUTOFF = 135;
-const isLight = (c) => brightness(c) > LABEL_CUTOFF;
+// FL clip and track-header labels: dark text on bright colours, light text on the rest. Fitted to 23
+// colours seen in FL 25. Green counts for far more than in the usual brightness formula: a pink such as
+// #e65f91 keeps white text while a green or purple of the same ordinary brightness gets dark text.
+// With these weights the white-text samples reach 132 and the dark-text ones start at 142.
+const LABEL_CUTOFF = 137;
+const isLight = (c) => 0.21 * c.r + 0.63 * c.g + 0.16 * c.b > LABEL_CUTOFF;
 // Light label colour, measured in FL 25: white from brightness about 50 up. On darker
 // clips FL tints the label with the clip's hue: a faint tint on patterns (up to saturation
 // 0.22), a strong one on audio clips (about 0.6, e.g. a dark vocals clip gets a blue label).
@@ -158,12 +160,19 @@ export function mountViewer(host, model, opts) {
   const clearSelection = () => { if (selected.size) changeSelection(() => selected.clear()); };
 
   // ----- box select: drag on the empty grid (or on a clip) to pick every clip the box touches
-  let marquee = null; // { a, b } corners in content coordinates (they stay put when the view scrolls)
+  let marquee = null; // { a, b } corners in content coordinates (they stay put when the view scrolls), px = pointer's x on the canvas
   const marqueeBox = () => ({ x0: Math.min(marquee.a.cx, marquee.b.cx), x1: Math.max(marquee.a.cx, marquee.b.cx), y0: Math.min(marquee.a.cy, marquee.b.cy), y1: Math.max(marquee.a.cy, marquee.b.cy) });
+  const tracksInBox = (m) => { // track numbers whose rows the box touches
+    const out = [];
+    const lastShown = Math.min(rows, model.tracks.length); // never a track the playlist doesn't draw
+    for (let n = Math.max(1, Math.floor(m.y0 / rowH) + 1); n <= Math.min(lastShown, Math.floor(m.y1 / rowH) + 1); n++) out.push(n);
+    return out;
+  };
+  const clipRect = (it) => ({ x: it.start * ppt, y: (it.track - 1) * rowH + 1, w: Math.max(2, it.length * ppt), h: rowH - 2 }); // content space
   const clipsInBox = (m) => items.filter((it) => {
     if (it.track < 1 || it.track > rows) return false;
-    const cx0 = it.start * ppt, cx1 = cx0 + Math.max(2, it.length * ppt), cy0 = (it.track - 1) * rowH + 1, cy1 = cy0 + rowH - 2;
-    return cx0 < m.x1 && cx1 > m.x0 && cy0 < m.y1 && cy1 > m.y0;
+    const c = clipRect(it);
+    return c.x < m.x1 && c.x + c.w > m.x0 && c.y < m.y1 && c.y + c.h > m.y0;
   });
 
   // ----- DOM
@@ -180,7 +189,10 @@ export function mountViewer(host, model, opts) {
       </div>
       <div class="pv-resize" role="separator" aria-orientation="vertical" aria-label="resize the list panel (drag, or use the left and right arrow keys)" tabindex="0"></div>
       <div class="pv-main">
-        <div class="pv-hscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+        <div class="pv-top">
+          <div class="pv-hscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+          <button type="button" class="pv-full"></button>
+        </div>
         <div class="pv-playlist">
           <canvas class="pv-canvas" role="img" aria-label="playlist"></canvas>
           <div class="pv-vscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
@@ -249,11 +261,16 @@ export function mountViewer(host, model, opts) {
   const pv = $('.pv'), handle = $('.pv-resize');
   const MIN_LIST = 112;
   let listW = clamp(Math.round(pv.clientWidth * 0.34), MIN_LIST, 168); // roomy on wide screens, slimmer when the window is narrow
+  let wantedW = listW; // the width last chosen, kept for when there is room for it again
+  const showListW = () => pv.style.setProperty('--pv-list-w', listW + 'px');
   const setListW = (w) => {
     listW = clamp(w, MIN_LIST, Math.max(MIN_LIST, pv.clientWidth * 0.5));
-    pv.style.setProperty('--pv-list-w', listW + 'px');
+    wantedW = listW; showListW();
   };
   setListW(listW);
+  // the viewer also changes width on its own (full screen, the controls column): fit the list to it again
+  const pvRO = new ResizeObserver(() => { if (pv.clientWidth) { listW = clamp(wantedW, MIN_LIST, Math.max(MIN_LIST, pv.clientWidth * 0.5)); showListW(); } });
+  pvRO.observe(pv);
   handle.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     handle.setPointerCapture(e.pointerId);
@@ -323,9 +340,9 @@ export function mountViewer(host, model, opts) {
       if (x + w < HEAD_W || x > W) continue;
       drawClip(g, it, x, RULER_H + r * rowH - scrollY + 1, w, rowH - 2);
     }
-    if (marquee) { // the box being dragged, with the clips it would pick outlined
+    if (marquee && !marquee.tracks) { // the box being dragged, with the clips it would pick outlined
       const m = marqueeBox();
-      for (const it of clipsInBox(m)) outline(g, HEAD_W + it.start * ppt - scrollX, RULER_H + (it.track - 1) * rowH - scrollY + 1, Math.max(2, it.length * ppt), rowH - 2);
+      for (const it of clipsInBox(m)) { const c = clipRect(it); outline(g, HEAD_W + c.x - scrollX, RULER_H + c.y - scrollY, c.w, c.h); }
       const bx = HEAD_W + m.x0 - scrollX, by = RULER_H + m.y0 - scrollY;
       g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(bx, by, m.x1 - m.x0, m.y1 - m.y0);
       g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeRect(bx + .5, by + .5, m.x1 - m.x0 - 1, m.y1 - m.y0 - 1);
@@ -354,13 +371,21 @@ export function mountViewer(host, model, opts) {
       g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
       g.fillText(clipText(g, t?.name || 'Track ' + (r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
       if (rowH >= 24) { // a small track number in the bottom-right corner (skipped when the rows are squashed)
-        const ta = g.textAlign, tb = g.textBaseline, ga = g.globalAlpha;
+        g.save();
         g.font = '10px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.globalAlpha = 0.7;
-        g.fillText(String(r + 1), HEAD_W - 4 - 6, y + rowH - 1 - 2);
-        g.textAlign = ta; g.textBaseline = tb; g.globalAlpha = ga;
-        g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
+        g.fillText(String(r + 1), HEAD_W - 10, y + rowH - 3);
+        g.restore();
       }
       if (isSel('track', r + 1)) outline(g, 0, y, HEAD_W - 4, rowH - 1, true);
+    }
+    if (marquee?.heads) { // the box is over the track headers: it started there, or was dragged in from the playlist
+      const m = marqueeBox();
+      const left = marquee.tracks ? 0 : Math.max(0, Math.min(marquee.px, HEAD_W - 4)); // from the playlist, only as far as the pointer reaches
+      for (const n of tracksInBox(m)) outline(g, 0, RULER_H + (n - 1) * rowH - scrollY, HEAD_W - 4, rowH - 1, true);
+      const by = RULER_H + m.y0 - scrollY;
+      const bw = (marquee.tracks ? HEAD_W - 4 : HEAD_W) - left;
+      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(left, by, bw, m.y1 - m.y0);
+      g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeRect(left + .5, by + .5, bw - 1, m.y1 - m.y0 - 1);
     }
     g.restore();
     g.fillStyle = '#1d1a1d'; g.fillRect(0, 0, HEAD_W, RULER_H);
@@ -484,17 +509,28 @@ export function mountViewer(host, model, opts) {
     redraw();
   }, { passive: false, signal });
 
-  // dragging a box over the grid: nothing happens until the pointer has really moved, so plain clicks still work
+  // dragging a box over the grid picks clips, and tracks too if it is pulled onto their headers; a drag that
+  // starts on the headers picks tracks only. Nothing happens until the pointer has really moved, so plain clicks still work
   let boxDragged = false; // a drag ends with a click event that must not change the selection again
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
     const r0 = canvas.getBoundingClientRect();
-    if (e.clientX - r0.left < HEAD_W || e.clientY - r0.top < RULER_H) return; // headers and ruler
+    if (e.clientY - r0.top < RULER_H) return; // the ruler
     boxDragged = false;
-    const toContent = (ev) => { const r = canvas.getBoundingClientRect(); return { cx: ev.clientX - r.left - HEAD_W + scrollX, cy: ev.clientY - r.top - RULER_H + scrollY }; };
-    const id = e.pointerId, a = toContent(e), additive = e.shiftKey;
+    const onTracks = e.clientX - r0.left < HEAD_W;
+    const id = e.pointerId, additive = e.shiftKey, ac = new AbortController();
+    const toContent = (ev, r = canvas.getBoundingClientRect()) => ({ cx: ev.clientX - r.left - HEAD_W + scrollX, cy: ev.clientY - r.top - RULER_H + scrollY });
+    const start = toContent(e, r0), anchorTick = start.cx / ppt, anchorRow = start.cy / rowH; // survives zooming mid-drag
     let moved = false, last = e, scrollRaf = 0;
     canvas.setPointerCapture(id);
+    const overHeads = (r) => last.clientX - r.left < HEAD_W;
+    const update = (r = canvas.getBoundingClientRect()) => {
+      const b = toContent(last, r), heads = onTracks || overHeads(r);
+      // over the headers the box stops at the playlist's left edge: it must not pick clips scrolled out of sight
+      if (heads && !onTracks) b.cx = scrollX;
+      marquee = { a: { cx: anchorTick * ppt, cy: anchorRow * rowH }, b, tracks: onTracks, heads, px: last.clientX - r.left };
+      redraw();
+    };
     // Edge scrolling: with the pointer near (or past) an edge of the grid the view keeps scrolling, faster the
     // closer to / further past the edge, and the box keeps growing with it.
     const EDGE = 28, MAX_V = 20;
@@ -502,34 +538,42 @@ export function mountViewer(host, model, opts) {
     const tick = () => {
       scrollRaf = 0;
       const r = canvas.getBoundingClientRect();
-      const vx = edgeV(last.clientX, r.left + HEAD_W, r.right), vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
+      const vx = onTracks || overHeads(r) ? 0 : edgeV(last.clientX, r.left + HEAD_W, r.right), vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
       if (!vx && !vy) return;
       scrollX += vx; scrollY += vy; clampScroll(); // keep the scroll inside the project before the box is measured
-      marquee = { a, b: toContent(last) }; redraw();
+      update(r);
       scrollRaf = requestAnimationFrame(tick);
     };
-    const move = (ev) => {
+    const stop = () => { ac.abort(); canvas.style.cursor = ''; cancelAnimationFrame(scrollRaf); };
+    signal.addEventListener('abort', () => { stop(); marquee = null; }, { signal: ac.signal }); // the viewer is being replaced
+    // the wheel scrolls or zooms under a still pointer: measure the box again once that has happened
+    addEventListener('wheel', () => requestAnimationFrame(() => { if (moved && !ac.signal.aborted) update(); }), { passive: true, signal: ac.signal });
+    const end = (ev) => {
+      if (ev.pointerId !== id) return;
+      if (moved && ev.type === 'pointerup') { last = ev; update(); }
+      stop();
+      if (!moved) return;
+      const cancelled = ev.type === 'pointercancel';
+      let hits = null;
+      if (!cancelled) { // tracks first, so the picker shows the colour of a clip when there are both
+        const m = marqueeBox();
+        hits = [...(marquee.heads ? tracksInBox(m).map(trackEntity) : []), ...(marquee.tracks ? [] : clipsInBox(m).map(entityOf))];
+      }
+      marquee = null; boxDragged = !cancelled; // a cancelled gesture sends no click, so there is nothing to swallow
+      if (hits) changeSelection(() => { if (!additive) selected.clear(); for (const ent of hits) selected.set(selKey(ent.kind, ent.key), ent); });
+      redraw();
+    };
+    canvas.addEventListener('pointermove', (ev) => {
       if (ev.pointerId !== id) return;
       if (!moved) {
         if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
         moved = true; canvas.style.cursor = 'crosshair';
       }
-      last = ev;
-      marquee = { a, b: toContent(ev) }; redraw();
+      last = ev; update();
       if (!scrollRaf) scrollRaf = requestAnimationFrame(tick);
-    };
-    const end = (ev, cancelled) => {
-      if (ev.pointerId !== id) return;
-      canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', cancel);
-      canvas.style.cursor = ''; cancelAnimationFrame(scrollRaf); scrollRaf = 0;
-      if (!moved) return;
-      const hits = cancelled ? null : clipsInBox(marqueeBox()).map(entityOf);
-      marquee = null; boxDragged = !cancelled; // a cancelled gesture sends no click, so there is nothing to swallow
-      if (hits) changeSelection(() => { if (!additive) selected.clear(); for (const ent of hits) selected.set(selKey(ent.kind, ent.key), ent); });
-      redraw();
-    };
-    const up = (ev) => end(ev, false), cancel = (ev) => end(ev, true);
-    canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel);
+    }, { signal: ac.signal });
+    canvas.addEventListener('pointerup', end, { signal: ac.signal });
+    canvas.addEventListener('pointercancel', end, { signal: ac.signal });
   }, { signal });
 
   // ----- clicking: a track header selects the track, a clip selects its pattern or channel
@@ -565,7 +609,7 @@ export function mountViewer(host, model, opts) {
   const unsubscribe = state.subscribe(refresh);
 
   return {
-    destroy() { ac.abort(); unsubscribe(); ro.disconnect(); listRO.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rf); host.innerHTML = ''; },
+    destroy() { ac.abort(); unsubscribe(); ro.disconnect(); listRO.disconnect(); pvRO.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rf); host.innerHTML = ''; },
     redraw, refresh, clearSelection,
     getSelection: () => [...selected.values()],
   };

@@ -35,6 +35,29 @@ export function createColourState(model) {
   const emit = () => listeners.forEach((f) => f());
   const key = (kind, k) => `${kind}:${k}`;
 
+  // ----- history: each step remembers what it changed, so it can be taken back and put on again
+  const MAX_STEPS = 5;
+  const past = [], future = []; // steps: { group, changes: Map "kind:key" -> { kind, key, from, to } }
+  function record(done, group) {
+    const top = past[past.length - 1];
+    const merge = group != null && top?.group === group;
+    const changes = merge ? top.changes : new Map();
+    for (const c of done) {
+      const id = key(c.kind, c.key), from = changes.has(id) ? changes.get(id).from : c.from; // the first value, even if there was none
+      if (from === c.to) changes.delete(id); else changes.set(id, { ...c, from });
+    }
+    if (!merge) past.push({ group, changes });
+    if (!changes.size) past.pop(); // dragged back to where it started: nothing to undo
+    if (past.length > MAX_STEPS) past.shift();
+    future.length = 0; // a new change replaces whatever could have been redone
+  }
+  function step(source, dest, side) {
+    const s = source.pop(); if (!s) return;
+    s.group = null; // later changes never join a step that has been moved
+    for (const c of s.changes.values()) cur[c.kind].set(c.key, c[side]);
+    dest.push(s); emit();
+  }
+
   const api = {
     getHex: (kind, k) => cur[kind].get(k) ?? toHex(DEFAULT_COLOUR),
     get: (kind, k) => hexToRgb(api.getHex(kind, k)),
@@ -42,17 +65,22 @@ export function createColourState(model) {
     isChanged: (kind, k) => cur[kind].get(k) !== orig[kind].get(k),
 
     // entries: [{kind, key}]. One notification for the whole batch.
-    setMany(entries, hex) {
-      let changed = false;
-      for (const e of entries) if (cur[e.kind].get(e.key) !== hex) { cur[e.kind].set(e.key, hex); changed = true; }
-      if (changed) emit();
-    },
+    // Changes that share a `group` (one drag in the colour picker, say) count as a single undo step.
+    setMany(entries, hex, group) { api.setEach(entries.map((e) => ({ kind: e.kind, key: e.key, hex })), group); },
     // colours can differ per entry: [{kind, key, hex}] (the gradient builder uses this)
-    setEach(list) {
-      let changed = false;
-      for (const e of list) if (cur[e.kind].get(e.key) !== e.hex) { cur[e.kind].set(e.key, e.hex); changed = true; }
-      if (changed) emit();
+    setEach(list, group) {
+      const done = [];
+      for (const e of list) {
+        const from = cur[e.kind].get(e.key);
+        if (from === e.hex) continue;
+        cur[e.kind].set(e.key, e.hex); done.push({ kind: e.kind, key: e.key, from, to: e.hex });
+      }
+      if (done.length) { record(done, group); emit(); }
     },
+    undo() { step(past, future, 'from'); },
+    redo() { step(future, past, 'to'); },
+    undoCount: () => past.length,
+    redoCount: () => future.length,
     reset(entries) { api.setEach(entries.map((e) => ({ ...e, hex: api.originalHex(e.kind, e.key) }))); },
     resetAll() {
       const all = [];

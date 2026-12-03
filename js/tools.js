@@ -38,9 +38,14 @@ function targets() {
   }
   return [...out.values()];
 }
+// One drag (or one visit to the hex field) in the picker is one undo step, however many colours it passes through
+let stroke = 0;
+const endStroke = () => { stroke++; };
+$('cp').addEventListener('pointerdown', endStroke, true);
+$('cp').addEventListener('focusout', endStroke);
 function applyPicked(hex) {
   const t = targets();
-  if (t.length) colours.setMany(t, hex); // with nothing selected the picker is just a picker
+  if (t.length) colours.setMany(t, hex, 'pick ' + stroke); // with nothing selected the picker is just a picker
 }
 function setAllInTrack(on) {
   allInTrack = on;
@@ -52,16 +57,21 @@ toggleAllInTrack.addEventListener('click', () => setAllInTrack(!allInTrack));
 
 // what the left side shows for the current selection
 function syncSelection() {
+  endStroke();
   const sel = viewer?.getSelection() || [];
   const types = [...new Set(sel.map((s) => s.type))];
   let kind = 'none', name = 'none';
   if (sel.length === 1) { kind = sel[0].type; name = sel[0].name || 'none'; }
   else if (sel.length > 1) {
     kind = types.length === 1 ? `${sel.length} ${PLURAL[types[0]]}` : `${sel.length} items`;
-    name = sel.map((s) => s.name).join(', ');
   }
   $('sel-type').textContent = kind;
-  $('sel-name').textContent = name; $('sel-name').title = sel.length > 1 ? name : '';
+  const nameBox = $('sel-name'), many = sel.length > 1;
+  nameBox.classList.toggle('is-list', many);
+  if (!many) nameBox.textContent = name;
+  else nameBox.replaceChildren(...sel.map((s) => { // one per line; names come from the file, so set as text
+    const line = document.createElement('span'); line.textContent = s.name; return line;
+  }));
   // the toggle is only available while a track is selected (and switches itself off otherwise)
   const hasTrack = sel.some((s) => s.type === 'track');
   toggleAllInTrack.disabled = !hasTrack;
@@ -74,12 +84,31 @@ function syncDownload() {
   b.disabled = !n;
   b.title = n ? `save a new .flp with ${n} changed colour${n === 1 ? '' : 's'}` : 'change a colour first';
 }
+// ----- undo / redo (the two links above the viewer, and the usual keys)
+const hist = { undo: $('undo-btn'), redo: $('redo-btn') };
+function syncHistory() {
+  for (const [what, b] of Object.entries(hist)) {
+    const n = colours ? colours[what + 'Count']() : 0;
+    b.disabled = !n; b.textContent = n ? `${what} (${n})` : what;
+  }
+}
+function travel(what) {
+  if (!colours || !colours[what + 'Count']()) return;
+  endStroke(); colours[what](); syncPickerToSelection(); gradMessage('');
+}
+for (const [what, b] of Object.entries(hist)) b.addEventListener('click', () => travel(what));
+addEventListener('keydown', (e) => {
+  if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
+  const what = e.key.toLowerCase() === 'z' ? (e.shiftKey ? 'redo' : 'undo') : null;
+  if (!what || !colours || e.target.matches?.('input, textarea')) return; // text fields keep their own undo
+  e.preventDefault(); travel(what);
+});
 function syncButtons() {
   const sel = viewer?.getSelection() || [];
   btn.deselect.disabled = !sel.length;
   btn.reset.disabled = !targets().some((s) => colours.isChanged(s.kind, s.key));
   btn.resetAll.disabled = !colours.changeCount();
-  syncDownload();
+  syncDownload(); syncHistory();
   if (btn.resetAll.disabled) cancelResetAll();
 }
 // the picker shows the colour of the last thing picked
@@ -138,7 +167,12 @@ function currentStops() {
   return a && b ? [a, b] : null;
 }
 // Swatches: drag one (or use the arrow keys) to change the order; the small x in its corner leaves it out.
-function readOrder(box) { imageStops = [...box.children].map((el) => el.dataset.hex); orderSwitch.clear(); paintGradient(); }
+function readOrder(box) {
+  const next = [...box.children].map((el) => el.dataset.hex);
+  if (next.join() === imageStops.join()) return; // dropped back where it was: the chosen order still holds
+  imageStops = next; orderSwitch.clear(); paintGradient();
+}
+function moveTo(box, sw, kids, from, to) { box.insertBefore(sw, to > from ? kids[to].nextSibling : kids[to]); }
 function leaveOut(box, sw) {
   if (imageStops.length <= 2) return gradMessage('a gradient needs at least 2 colours', true);
   imageStops.splice([...box.children].indexOf(sw), 1); gradMessage(''); paintStops(); paintGradient();
@@ -159,7 +193,7 @@ function wireSwatch(sw, box) {
       const r = box.getBoundingClientRect(), kids = [...box.children];
       const to = Math.max(0, Math.min(kids.length - 1, Math.floor(((ev.clientX - r.left) / r.width) * kids.length)));
       const from = kids.indexOf(sw);
-      if (to !== from) box.insertBefore(sw, to > from ? kids[to].nextSibling : kids[to]); // the others slide aside
+      if (to !== from) moveTo(box, sw, kids, from, to); // the others slide aside
       // the swatch follows the pointer freely (up and down too); only the sideways position picks the slot
       sw.style.transform = `translate(${ev.clientX - r.left - d.grabX - sw.offsetLeft}px, ${ev.clientY - r.top - d.grabY}px)`;
     };
@@ -179,7 +213,7 @@ function wireSwatch(sw, box) {
     e.preventDefault();
     const kids = [...box.children], from = kids.indexOf(sw), to = from + (e.key === 'ArrowRight' ? 1 : -1);
     if (to < 0 || to >= kids.length) return;
-    box.insertBefore(sw, e.key === 'ArrowRight' ? kids[to].nextSibling : kids[to]);
+    moveTo(box, sw, kids, from, to);
     sw.focus(); readOrder(box);
   });
 }
@@ -293,9 +327,9 @@ function defaultRange(model) {
 function resetControls() {
   unsubscribe?.(); unsubscribe = null; colours = null;
   picker.setEnabled(false);
-  $('sel-type').textContent = 'none'; $('sel-name').textContent = 'none'; $('sel-name').title = '';
+  $('sel-type').textContent = 'none'; $('sel-name').textContent = 'none'; $('sel-name').classList.remove('is-list');
   Object.values(btn).forEach((b) => { b.disabled = true; });
-  syncDownload();
+  syncDownload(); syncHistory();
   toggleAllInTrack.disabled = true;
   gradEls.forEach((el) => { el.disabled = true; });
   gradMessage(''); hideBanner();
@@ -330,14 +364,21 @@ function setCaption(text, isError = false) {
   c.classList.remove('is-visible'); // restart the fade-in each time
   c.textContent = text;
   c.classList.toggle('is-error', isError);
+  const full = $('full-msg'); full.textContent = text; full.classList.toggle('is-error', isError); // the same message, for full screen
   if (text) { void c.offsetWidth; c.classList.add('is-visible'); }
 }
 
 // single-line text that is as big as it can be (up to maxPx) while still fitting its box
 function fitLine(el, maxPx, minPx, textEl) {
-  el.style.fontSize = maxPx + 'px';
-  const need = textEl ? textEl.getBoundingClientRect().width : el.scrollWidth, have = el.clientWidth;
-  if (need > have) el.style.fontSize = Math.max(minPx, Math.floor(maxPx * (have / need) * 10) / 10) + 'px';
+  const need = () => (textEl ? textEl.getBoundingClientRect().width : el.scrollWidth);
+  let size = maxPx;
+  el.style.fontSize = size + 'px';
+  const have = el.clientWidth;
+  if (need() <= have) return;
+  size = Math.max(minPx, Math.floor(maxPx * (have / need()) * 10) / 10);
+  el.style.fontSize = size + 'px';
+  // borders and the like don't shrink with the text, so the estimate can still be a few pixels over
+  while (need() > have && size > minPx) el.style.fontSize = (size = Math.max(minPx, size - 0.2)) + 'px';
 }
 const keys = $('keys'), keysText = keys.querySelector('.tool-keys__text');
 const fitTexts = () => fitLine(keys, 17, 7, keysText);
@@ -345,7 +386,51 @@ new ResizeObserver(fitTexts).observe(keys);
 addEventListener('load', fitTexts);
 document.fonts?.ready.then(fitTexts);
 
+// ----- resizable controls column: drag the handle to its right, or focus it and use the arrow keys.
+// The width asked for goes in --side-w; the stylesheet keeps it within limits.
+{
+  const handle = $('side-resize'), side = handle.previousElementSibling, work = $('work');
+  const setSideW = (px) => work.style.setProperty('--side-w', px + 'px');
+  handle.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    e.preventDefault(); handle.setPointerCapture(e.pointerId); handle.classList.add('is-dragging');
+    const x0 = e.clientX, w0 = side.offsetWidth, ac = new AbortController();
+    handle.addEventListener('pointermove', (ev) => setSideW(w0 + ev.clientX - x0), { signal: ac.signal });
+    const end = () => { ac.abort(); handle.classList.remove('is-dragging'); setSideW(side.offsetWidth); }; // forget any overshoot past the limits
+    handle.addEventListener('pointerup', end, { signal: ac.signal }); handle.addEventListener('pointercancel', end, { signal: ac.signal });
+  });
+  handle.addEventListener('keydown', (e) => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); setSideW(side.offsetWidth + (e.key === 'ArrowRight' ? 16 : -16));
+  });
+}
+
+// ----- full screen: the viewer and the controls beside it fill the browser window (the button is in the viewer's top-right)
+const FULL_ICON = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><path d="${d}"/></svg>`;
+const ICON_GROW = FULL_ICON('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'), ICON_SHRINK = FULL_ICON('M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5');
+let pageScroll = 0;
+const isFull = () => $('work').classList.contains('is-full');
+function paintFullButton() {
+  const b = $('pv-host').querySelector('.pv-full'); if (!b) return;
+  const label = isFull() ? 'exit full screen (esc)' : 'full screen';
+  b.innerHTML = isFull() ? ICON_SHRINK : ICON_GROW; b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(isFull()));
+}
+function setFull(on) {
+  if (on === isFull()) return;
+  if (on) pageScroll = scrollY;
+  $('work').classList.toggle('is-full', on);
+  if (!on) scrollTo({ top: pageScroll, behavior: 'instant' }); // back to where the page was
+  paintFullButton();
+}
+$('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-full')) setFull(!isFull()); });
+// Escape in full screen: first clears a selection, then (with nothing selected) leaves full screen
+addEventListener('keydown', (e) => {
+  if (e.key !== 'Escape' || !isFull()) return;
+  if (viewer?.getSelection().length) viewer.clearSelection(); else setFull(false);
+}, true);
+
 function showStage(state) {
+  if (state !== 'loaded') setFull(false);
   $('tool').toggleAttribute('data-loaded', state === 'loaded');
   stage.dataset.state = state;
   $('stage-empty').hidden = state !== 'empty';
@@ -390,6 +475,7 @@ async function loadFile(file) {
   showStage('loaded'); // the host must be visible before it is measured
   colours = createColourState(result.model);
   viewer = mountViewer($('pv-host'), result.model, { state: colours, onSelect: () => { syncPickerToSelection(); syncSelection(); } });
+  paintFullButton();
   unsubscribe = colours.subscribe(syncButtons);
   picker.setEnabled(true);
   const [from, to] = defaultRange(result.model);
@@ -403,6 +489,9 @@ async function loadFile(file) {
 // and the page's own copy stays as loaded.
 function downloadRecoloured() {
   if (!project || !colours || !colours.changeCount()) return;
+  try { saveCopy(); } catch (e) { setCaption('couldn’t save the file: ' + e.message, true); }
+}
+function saveCopy() {
   const parsed = parseFLP(new Uint8Array(project.buf));
   const model = buildModel(parsed);
   const { skipped, skippedPatterns } = applyColours(parsed, model, colours.changes());

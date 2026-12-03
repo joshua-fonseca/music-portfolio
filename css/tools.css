@@ -25,7 +25,7 @@
   background: var(--fill); color: var(--on-ink); font-size: .9rem; font-weight: 400;
 }
 .tool-sample img { width: 100%; height: 100%; object-fit: cover; }
-.tool-top__note { margin: -1.1rem 0 0; align-self: flex-start; font-style: italic; font-size: clamp(.7rem, .6rem + .25vw, .9rem); }
+.tool-top__note { margin: -1.1rem 0 0; align-self: flex-start; text-align: left; font-size: clamp(.62rem, .52rem + .2vw, .76rem); color: var(--purple-light); }
 
 /* ---------- upload row ---------- */
 .tool-app { scroll-margin-top: 2rem; }
@@ -33,12 +33,18 @@
 /* the bar starts under the button's right arrow, so the arrow reads as the first of the row */
 .tool-upload__btn { position: relative; z-index: 1; }
 .tool-upload .btn-more { margin-top: 0; }
-.tool-dl { display: none; justify-content: flex-end; margin: 1.5rem 0 0; line-height: 1.2; }
+.tool-dl { display: none; justify-content: space-between; align-items: flex-end; margin: 1.5rem 0 0; line-height: 1.2; }
 .tool-app[data-loaded] .tool-dl { display: flex; } /* only once a project is open */
 .tool-app[data-loaded] .tool-viewer { margin-top: 0; } /* the link above it touches the viewer */
 .tool-dl__link { background: none; border: 0; padding: 0; padding-bottom: .15rem; font: inherit; font-size: .95rem; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .tool-dl__link:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); }
+.tool-dl__msg { display: none; font-size: .8rem; font-style: italic; color: var(--purple-light); } /* upload / save messages, shown in full screen */
+.tool-dl__msg.is-error { color: #b3261e; font-style: normal; }
 .tool-dl__link:disabled { opacity: .45; text-decoration: none; cursor: default; }
+/* undo | redo, top left of the viewer: light purple until there is something to take back or put on again */
+.tool-hist { --faded: color-mix(in srgb, var(--purple-light) 55%, var(--bg)); font-size: .95rem; color: var(--faded); margin-left: calc(var(--side-col) + .35rem); /* lines up with the left edge of the viewer */ }
+.tool-hist .tool-dl__link:disabled { color: var(--faded); opacity: 1; }
+.tool-upload__note { margin: .5rem 0 0; font-style: italic; font-size: clamp(.62rem, .52rem + .2vw, .76rem); color: var(--purple-light); }
 .tool-upload__caption { margin: .5rem 0 0 .5rem; font-size: .85rem; font-style: italic; min-height: 1.4em; opacity: 0; transition: opacity 1.6s ease; }
 .tool-upload__caption.is-visible { opacity: 1; }
 @media (prefers-reduced-motion: reduce) { .tool-upload__caption { transition: none; } }
@@ -86,13 +92,23 @@
 .tool-banner__close:is(:hover, :focus-visible) { background: var(--card); }
 
 /* ---------- viewer ---------- */
-.tool-viewer { --tool-h: min(40rem, 75vh); display: grid; grid-template-columns: 19.4rem minmax(0, 1fr); gap: .25rem; margin-top: 2.5rem; align-items: start; }
+.tool-work { --side-w: 19.4rem; /* the controls column: dragged wider or narrower, but never squeezing out the playlist */ --side-col: clamp(15rem, var(--side-w), max(15rem, min(32rem, 100% - 30rem))); }
+.tool-viewer { --tool-h: min(40rem, 75vh); position: relative; display: grid; grid-template-columns: var(--side-col) minmax(0, 1fr); gap: .35rem; margin-top: 2.5rem; align-items: start; }
 /* same height as the viewer; scrolls when the controls don't fit */
 .tool-side { display: flex; flex-direction: column; gap: .6rem; font-size: .95rem; height: var(--tool-h); overflow-y: auto; overscroll-behavior: contain; padding: 0 1.4rem 0 1rem; scrollbar-width: thin; scrollbar-color: var(--purple-light) transparent; }
 .tool-side > * { flex: none; }
+/* drag handle in the gap to the right of the controls column (just past its scrollbar) */
+.tool-resize { position: absolute; top: 0; bottom: 0; left: calc(var(--side-col) - .1rem); width: .55rem; /* the gap, plus a little either side to grab */ cursor: col-resize; touch-action: none; z-index: 2; }
+.tool-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 3px; height: 2.5rem; transform: translate(-50%, -50%); border-radius: 2px; background: var(--purple-light); opacity: .6; transition: opacity .15s; }
+.tool-resize:is(:hover, :focus-visible, .is-dragging)::after { opacity: 1; }
+.tool-resize:focus-visible { outline: none; }
 .tool-side p { margin: 0; }
 .tool-side__sel { font-style: italic; text-align: left; }
-.tool-side__sel em { font-style: italic; }
+.tool-side__sel em { font-style: italic; overflow-wrap: anywhere; }
+/* several things selected: a name per line, scrolling after a few so the picker isn't pushed far down */
+.tool-side__sel em.is-list { display: block; max-height: 9.6em; line-height: 1.6; margin-top: .2rem; padding-left: 1ch; overflow-y: auto; scrollbar-width: thin; scrollbar-color: var(--purple-light) transparent; }
+.tool-side__sel em.is-list span { display: block; white-space: pre-wrap; padding-left: 2ch; text-indent: -2ch; } /* a wrapped name lines up after the > */
+.tool-side__sel em.is-list span::before { content: "> "; }
 .tool-side__picker { margin-top: 0; }
 .tool-side__hex { display: flex; gap: .4rem; align-items: center; }
 .tool-side hr { width: 100%; border: 0; border-top: 1px solid var(--rule-soft); margin: .6rem 0; }
@@ -172,9 +188,28 @@
 .tool-keys { margin: 2.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--rule); font-size: clamp(.55rem, 1.1vw, 1.05rem); text-align: center; }
 /* the shortcuts stay on one line (font size is fitted to the width in js) */
 .tool-keys__text { display: inline-block; white-space: nowrap; }
+/* each shortcut: what it does in words, then the keys, with the mouse action drawn as an icon */
+.tool-keys__defs { position: absolute; width: 0; height: 0; overflow: hidden; }
+.tool-keys__defs symbol, .tool-key svg { fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.tool-key { display: inline-flex; align-items: center; gap: .35em; vertical-align: middle; }
+.tool-key svg { width: 1.35em; height: 1.35em; flex: none; }
+.tool-key__combo { display: inline-flex; align-items: center; gap: .25em; font-size: .85em; color: var(--purple-light); }
+.tool-key kbd { font: inherit; line-height: 1.4; padding: 0 .3em; border: 1px solid var(--rule-soft); border-radius: .3em; color: var(--ink); }
+.tool-keys__sep { margin-inline: .25em; opacity: .5; }
 /* once a file is loaded the shortcuts stay pinned to the bottom of the screen */
 .tool-app[data-loaded] #keys { position: sticky; bottom: 0; z-index: 5; margin-top: 1.25rem; padding: .7rem 0 .8rem; background: var(--bg); }
-.tool-keys--small { margin-top: .5rem; padding-top: 0; border-top: 0; font-size: .85rem; font-style: italic; color: var(--purple-light); }
+
+/* ---------- full screen: the viewer and its controls fill the browser window ---------- */
+@media (min-width: 48.01rem) {
+  html:has(.tool-work.is-full) { overflow: hidden; }
+  .tool-work.is-full { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; padding: .6rem .8rem 0; background: var(--bg); }
+  .tool-work.is-full .tool-banner { flex: none; max-height: 30vh; overflow-y: auto; margin: 0 0 .6rem; }
+  .tool-app[data-loaded] .tool-work.is-full .tool-dl { margin: 0; }
+  .tool-work.is-full .tool-dl__msg { display: block; flex: 1; text-align: center; padding-inline: 1rem; }
+  .tool-work.is-full .tool-viewer { --tool-h: 100%; flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
+  .tool-work.is-full :is(.tool-stage, .pv-host, .pv) { height: 100%; min-height: 0; }
+  .tool-app[data-loaded] .tool-work.is-full #keys { position: static; margin: .5rem 0 0; padding: .5rem 0 .6rem; }
+}
 
 /* ---------- phones: desktop only ---------- */
 @media (max-width: 48rem) {
@@ -185,7 +220,7 @@
 
 /* narrower desktop windows: slimmer controls column and list pane so the playlist keeps some room */
 @media (max-width: 70rem) and (min-width: 48.01rem) {
-  .tool-viewer { grid-template-columns: 15.5rem minmax(0, 1fr); }
+  .tool-work { --side-w: 15.5rem; }
   .tool-side { padding: 0 1.1rem 0 .4rem; }
 }
 
@@ -212,6 +247,12 @@
 .pv-canvas { display: block; width: 100%; height: 100%; min-height: 0; background: #282528; border-radius: .2rem; touch-action: none; } /* touch drags box-select instead of scrolling the page */
 .pv-hscroll, .pv-vscroll { position: relative; border-radius: 999px; background: #282528; }
 .pv-hscroll { height: .9rem; margin-left: 0; }
+.pv-top { display: flex; align-items: center; gap: .35rem; }
+.pv-top .pv-hscroll { flex: 1; }
+.pv-full { flex: none; display: grid; place-items: center; width: 1.1rem; height: 1.1rem; margin-block: -.1rem; padding: 0; background: none; border: 0; color: #b5aebb; cursor: pointer; }
+.pv-full svg { width: 100%; height: 100%; }
+.pv-full:hover { color: #fff; }
+.pv-full:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 2px; }
 .pv-hscroll.is-idle .pv-thumb, .pv-vscroll.is-idle .pv-thumb { opacity: .45; }
 .pv-thumb { position: absolute; border-radius: 999px; background: #6e6a7a; cursor: grab; touch-action: none; transition: background-color .15s; }
 .pv-thumb:is(:hover, :active) { background: #8d8793; }
@@ -255,4 +296,5 @@
 /* ---------- selection ---------- */
 .pv { user-select: none; -webkit-user-select: none; }
 .pv-item { cursor: pointer; }
-.pv-item.is-selected { box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px rgba(0, 0, 0, .6); }
+/* drawn on a layer above the tile, so the outline also goes round over the coloured name strip */
+.pv-item.is-selected::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px rgba(0, 0, 0, .6); }

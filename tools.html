@@ -37,13 +37,13 @@
                     <div class="tool-sample"><img src="assets/images/tools/sample-pink-purple.png" width="2717" height="1190" alt="an FL Studio playlist coloured in a blue to pink gradient" decoding="async"></div>
                     <div class="tool-sample"><img src="assets/images/tools/sample-blue-green.png" width="2485" height="1178" alt="an FL Studio playlist coloured in a blue to green gradient" decoding="async"></div>
                 </div>
+                <p class="tool-top__blurb">below is a tool that makes it easier for you,<br>to colour your tracks and audio samples just like that</p>
+                <p class="tool-top__note">works with FL Studio 25 and newer projects. projects with a second arrangement aren’t supported. reorganizing patterns, automations and samples isn’t supported.</p>
                 <div class="divider tool-divider" aria-hidden="true">
                     <svg viewBox="0 0 40 28"><path d="M8 6l8 8-8 8-8-8z" fill="currentColor"/><path d="M26 0l14 14-14 14-14-14z" fill="currentColor"/></svg>
                     <span class="divider__line"></span>
                     <svg viewBox="0 0 40 28" style="transform:scaleX(-1)"><path d="M8 6l8 8-8 8-8-8z" fill="currentColor"/><path d="M26 0l14 14-14 14-14-14z" fill="currentColor"/></svg>
                 </div>
-                <p class="tool-top__blurb">here is a tool that makes it easier for you,<br>to colour your tracks and audio samples just like me</p>
-                <p class="tool-top__note"><span aria-hidden="true">* </span>your files stay on your device. all processing happens in your browser</p>
             </section>
 
             <section class="tool-app" id="tool" aria-label="fl-colourize">
@@ -55,20 +55,25 @@
                             <span class="btn-more__chev btn-more__chev--right" aria-hidden="true"></span>
                         </button>
                         <input type="file" id="file" accept=".flp" hidden>
-                        <p class="tool-upload__caption" id="caption" aria-live="polite"></p>
                     </div>
                     <div class="tool-progress" role="progressbar" aria-label="loading project" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress">
                         <div class="tool-progress__in"><div class="tool-progress__fill" id="progress-fill"></div></div>
                     </div>
                     <p class="tool-upload__pct" id="pct">0%</p>
                 </div>
+                <p class="tool-upload__note"><span aria-hidden="true">* </span>your files stay on your device. all processing happens in your browser</p>
+                <p class="tool-upload__caption" id="caption" aria-live="polite"></p>
 
+                <!-- everything that stays on screen in full screen mode -->
+                <div class="tool-work" id="work">
                 <div class="tool-banner" id="banner" role="alert" hidden>
                     <div class="tool-banner__text" id="banner-text"></div>
                     <button type="button" class="tool-banner__close" id="banner-close">close</button>
                 </div>
 
                 <div class="tool-dl">
+                        <span class="tool-hist"><button type="button" class="tool-dl__link" id="undo-btn" disabled title="undo (ctrl+z)">undo</button> <span aria-hidden="true">|</span> <button type="button" class="tool-dl__link" id="redo-btn" disabled title="redo (ctrl+shift+z)">redo</button></span>
+                        <span class="tool-dl__msg" id="full-msg" aria-hidden="true"></span>
                         <button type="button" class="tool-dl__link" id="download-btn" disabled title="change a colour first">>>> download new .flp</button>
                 </div>
 
@@ -113,14 +118,18 @@
                         <hr>
                         <button type="button" class="tool-btn tool-btn--danger" id="btn-reset-all" disabled>reset all</button>
                     </aside>
+                    <div class="tool-resize" id="side-resize" role="separator" aria-orientation="vertical" aria-label="resize the colour controls (drag, or use the left and right arrow keys)" tabindex="0"></div>
                     <div class="tool-stage" id="stage">
                         <p class="tool-stage__empty" id="stage-empty">click upload or drag a file here to start recolouring</p>
                         <div class="pv-host" id="pv-host" hidden></div>
                     </div>
                 </div>
 
-                <p class="tool-keys" id="keys"><span class="tool-keys__text">horizontal scaling: ctrl+mouse-scroll <span aria-hidden="true">|</span> vertical scaling: alt+mouse-scroll <span aria-hidden="true">|</span> select/deselect multiple: shift+click <span aria-hidden="true">|</span> box select: click+drag</span></p>
-                <p class="tool-keys tool-keys--small">works with FL Studio 25 and newer projects. projects with a second arrangement aren’t supported.</p>
+                <p class="tool-keys" id="keys">
+                    <svg class="tool-keys__defs" aria-hidden="true"><symbol id="k-wheel" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v5" stroke-width="3.5"/></symbol><symbol id="k-click" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8H5M12 10h7"/><path d="M11 3.2C7.8 3.6 6 6 6 9h5z" fill="currentColor"/></symbol></svg>
+                    <span class="tool-keys__text"><span class="tool-key" title="horizontal scaling: ctrl + mouse scroll"><span>horizontal scaling:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<svg aria-hidden="true"><use href="#k-wheel"/></svg></span><span class="sr-only">ctrl + mouse scroll</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="vertical scaling: alt + mouse scroll"><span>vertical scaling:</span><span class="tool-key__combo" aria-hidden="true"><kbd>alt</kbd>+<svg aria-hidden="true"><use href="#k-wheel"/></svg></span><span class="sr-only">alt + mouse scroll</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="select/deselect multiple: shift + click"><span>select/deselect multiple:</span><span class="tool-key__combo" aria-hidden="true"><kbd>shift</kbd>+<svg aria-hidden="true"><use href="#k-click"/></svg></span><span class="sr-only">shift + click</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="undo: ctrl + z"><span>undo:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<kbd>z</kbd></span><span class="sr-only">ctrl + z</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="redo: ctrl + shift + z"><span>redo:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<kbd>shift</kbd>+<kbd>z</kbd></span><span class="sr-only">ctrl + shift + z</span></span></span>
+                </p>
+                </div>
             </section>
             </div>
         </div>

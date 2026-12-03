@@ -40,7 +40,7 @@ function insertPatternColour(p, model, pat, rgbBytes) {
 }
 
 // changes = { tracks: {1: '#rrggbb'}, patterns: {...}, channels: {...} }  (keys are FL indexes)
-// Returns { skipped, skippedPatterns }: channels with no colour event, and patterns with nowhere to put one;
+// Returns { skipped, skippedPatterns }: channels and patterns with no entry or nowhere to put a colour;
 // both are left as they are in the file.
 export function applyColours(p, model, changes) {
   const skipped = [], skippedPatterns = [];
@@ -49,13 +49,14 @@ export function applyColours(p, model, changes) {
     patch(p, t.colourEvent, 4, [...bytes(hex), 0]);
   }
   for (const [k, hex] of Object.entries(changes.channels || {})) {
-    const c = model.channels.get(+k); if (!c) throw new Error('no channel ' + k);
-    if (!c.colourEvent) { skipped.push(+k); continue; } // nothing in the file to change; FL shows its default for it
+    const c = model.channels.get(+k);
+    if (!c?.colourEvent) { skipped.push(+k); continue; } // nothing in the file to change; FL shows its default for it
     patch(p, c.colourEvent, 0, [...bytes(hex), 0]);
   }
   // patterns last: inserting events shifts positions, other edits only swap bytes in place
   for (const [k, hex] of Object.entries(changes.patterns || {})) {
-    const pat = model.patterns.get(+k); if (!pat) throw new Error('no pattern ' + k);
+    const pat = model.patterns.get(+k);
+    if (!pat) { skippedPatterns.push(+k); continue; } // clips point at it, but the file has no entry to colour
     if (pat.colourEvent) patch(p, pat.colourEvent, 0, [...bytes(hex), 0]);
     else if (!insertPatternColour(p, model, pat, bytes(hex))) skippedPatterns.push(+k);
   }  return { skipped, skippedPatterns };
