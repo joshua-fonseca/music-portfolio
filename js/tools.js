@@ -1,0 +1,380 @@
+// fl-colourize page: upload, progress bar, load the project. All client-side.
+import { parseFLP, writeFLP } from './flp.js';
+import { buildModel } from './flp-model.js';
+import { applyColours } from './flp-recolour.js';
+import { mountViewer } from './playlist-view.js';
+import { createColourState, normaliseHex } from './colour-state.js';
+import { planRamp } from './gradient.js';
+import { extractPalette, orderStops } from './palette.js';
+import { createPicker } from './colourpicker.js';
+
+const $ = (id) => document.getElementById(id);
+const fileInput = $('file'), stage = $('stage');
+const SHOW_MS = 500; // minimum time the bar takes to fill, even when loading is instant
+
+const MAX_FLP_BYTES = 200 * 1024 * 1024; // the biggest real project seen was 47 MB
+const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
+let project = null; // { name, buf, model }
+let viewer = null;
+let colours = null; // colour state of the loaded project
+let unsubscribe = null;
+
+// ----- left controls: picker, selection info, reset buttons
+const picker = createPicker($('cp'), { onChange: (hex) => applyPicked(hex) });
+picker.setEnabled(false);
+const btn = { deselect: $('btn-deselect'), reset: $('btn-reset'), resetAll: $('btn-reset-all') };
+const toggleAllInTrack = $('btn-alltrack');
+let allInTrack = false; // "recolour all in track": a selected track takes everything placed on it along
+const PLURAL = { track: 'tracks', pattern: 'patterns', sample: 'samples', automation: 'automations' };
+
+// what a colour change touches: the selection, plus (with "all in track") everything placed on each selected track
+function targets() {
+  const sel = viewer?.getSelection() || [];
+  if (!allInTrack || !project) return sel;
+  const out = new Map(), add = (kind, key) => out.set(kind + ':' + key, { kind, key });
+  for (const s of sel) {
+    add(s.kind, s.key);
+    if (s.kind === 'track') for (const it of project.model.items) if (it.track === s.key) add(it.kind === 'pattern' ? 'pattern' : 'channel', it.ref);
+  }
+  return [...out.values()];
+}
+function applyPicked(hex) {
+  const t = targets();
+  if (t.length) colours.setMany(t, hex); // with nothing selected the picker is just a picker
+}
+function setAllInTrack(on) {
+  allInTrack = on;
+  toggleAllInTrack.setAttribute('aria-pressed', String(on));
+  $('reset-sub').hidden = !on;
+  syncButtons();
+}
+toggleAllInTrack.addEventListener('click', () => setAllInTrack(!allInTrack));
+
+// what the left side shows for the current selection
+function syncSelection() {
+  const sel = viewer?.getSelection() || [];
+  const types = [...new Set(sel.map((s) => s.type))];
+  let kind = 'none', name = 'none';
+  if (sel.length === 1) { kind = sel[0].type; name = sel[0].name || 'none'; }
+  else if (sel.length > 1) {
+    kind = types.length === 1 ? `${sel.length} ${PLURAL[types[0]]}` : `${sel.length} items`;
+    name = sel.map((s) => s.name).join(', ');
+  }
+  $('sel-type').textContent = kind;
+  $('sel-name').textContent = name; $('sel-name').title = sel.length > 1 ? name : '';
+  // the toggle is only available while a track is selected (and switches itself off otherwise)
+  const hasTrack = sel.some((s) => s.type === 'track');
+  toggleAllInTrack.disabled = !hasTrack;
+  if (!hasTrack && allInTrack) setAllInTrack(false);
+  syncButtons();
+}
+// the download button: only when something differs from the file
+function syncDownload() {
+  const b = $('download-btn'), n = colours ? colours.changeCount() : 0;
+  b.disabled = !n;
+  b.title = n ? `save a new .flp with ${n} changed colour${n === 1 ? '' : 's'}` : 'change a colour first';
+}
+function syncButtons() {
+  const sel = viewer?.getSelection() || [];
+  btn.deselect.disabled = !sel.length;
+  btn.reset.disabled = !targets().some((s) => colours.isChanged(s.kind, s.key));
+  btn.resetAll.disabled = !colours.changeCount();
+  syncDownload();
+  if (btn.resetAll.disabled) cancelResetAll();
+}
+// the picker shows the colour of the last thing picked
+function syncPickerToSelection() {
+  const sel = viewer?.getSelection() || [];
+  if (sel.length) { const last = sel[sel.length - 1]; picker.setColour(colours.getHex(last.kind, last.key)); }
+}
+
+btn.deselect.addEventListener('click', () => viewer?.clearSelection());
+btn.reset.addEventListener('click', () => {
+  colours.reset(targets());
+  syncPickerToSelection();
+});
+// reset all asks for a second click so a stray click doesn't throw work away
+let resetAllTimer = 0;
+function cancelResetAll() { clearTimeout(resetAllTimer); btn.resetAll.textContent = 'reset all'; delete btn.resetAll.dataset.armed; }
+btn.resetAll.addEventListener('click', () => {
+  if (btn.resetAll.dataset.armed) { cancelResetAll(); colours.resetAll(); syncPickerToSelection(); return; }
+  btn.resetAll.dataset.armed = '1'; btn.resetAll.textContent = 'click again to reset everything';
+  resetAllTimer = setTimeout(cancelResetAll, 3000);
+});
+
+// ----- gradient builder
+const grad = { first: $('g-first'), second: $('g-second'), from: $('g-from'), to: $('g-to'), apply: $('btn-apply'), msg: $('grad-msg'),
+  mode: $('g-mode'), order: $('g-order'), imgBtn: $('g-img-btn'), imgFile: $('g-img-file'), count: $('g-count') };
+const segButtons = (seg) => [...seg.querySelectorAll('button')];
+const gradEls = [grad.first, grad.second, grad.from, grad.to, grad.apply, grad.imgBtn, grad.count, ...segButtons(grad.mode), ...segButtons(grad.order)];
+function gradMessage(text, isError = false) { grad.msg.textContent = text; grad.msg.classList.toggle('is-error', isError); }
+
+// a sliding switch: one option on at a time, the thumb glides to it
+function seg(el, onChange) {
+  const buttons = segButtons(el);
+  const set = (value) => {
+    buttons.forEach((b, i) => { const on = b.dataset.value === value; b.setAttribute('aria-checked', String(on)); if (on) el.style.setProperty('--i', i); });
+  };
+  buttons.forEach((b) => b.addEventListener('click', () => { set(b.dataset.value); onChange(b.dataset.value); }));
+  return { set, value: () => buttons.find((b) => b.getAttribute('aria-checked') === 'true').dataset.value };
+}
+
+// "from image": colours picked out of a picture; clicking one leaves it out
+let imageStops = [], imagePixels = null;
+const modeSwitch = seg(grad.mode, (v) => { setMode(v); });
+const orderSwitch = seg(grad.order, () => { imageStops = orderStops(imageStops, orderSwitch.value()); paintStops(); paintGradient(); });
+function setMode(v) {
+  $('g-two').hidden = v !== 'two'; $('g-img').hidden = v !== 'image';
+  gradMessage(''); paintGradient();
+}
+// the colours the gradient runs through right now (null when they aren't usable yet)
+function currentStops() {
+  if (modeSwitch.value() === 'image') return imageStops.length >= 2 ? imageStops : null;
+  const a = normaliseHex(grad.first.value), b = normaliseHex(grad.second.value);
+  return a && b ? [a, b] : null;
+}
+function paintStops() {
+  const box = $('g-swatches'); box.textContent = '';
+  imageStops.forEach((hex, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tool-swatch'; b.style.background = hex;
+    b.title = `${hex}. click to leave it out`; b.setAttribute('aria-label', `leave out ${hex}`);
+    b.addEventListener('click', () => {
+      if (imageStops.length <= 2) return gradMessage('a gradient needs at least 2 colours', true);
+      imageStops.splice(i, 1); gradMessage(''); paintStops(); paintGradient();
+    });
+    box.append(b);
+  });
+  $('g-img-hint').hidden = !imageStops.length;
+}
+function pickFromImage() {
+  if (!imagePixels) return;
+  const n = Math.max(2, Math.min(8, Math.round(Number(grad.count.value)) || 5));
+  imageStops = orderStops(extractPalette(imagePixels, n), orderSwitch.value());
+  paintStops(); paintGradient();
+  gradMessage(imageStops.length < 2 ? 'that image has too few different colours' : '', imageStops.length < 2);
+}
+async function loadImage(file) {
+  if (!file) return;
+  if (file.size > MAX_IMAGE_BYTES) return gradMessage('that image is too big (over 30 MB)', true);
+  if (file.type === 'image/svg+xml') return gradMessage('use a png, jpg or webp image', true);
+  try {
+    // let the browser shrink it while decoding, so a huge picture never has to sit in memory at full size
+    const bmp = await createImageBitmap(file, { resizeWidth: 80, resizeHeight: 80, resizeQuality: 'low' });
+    const c = document.createElement('canvas'); // a small copy is plenty for finding colours
+    c.width = bmp.width; c.height = bmp.height;
+    const g = c.getContext('2d', { willReadFrequently: true });
+    g.drawImage(bmp, 0, 0, c.width, c.height); bmp.close?.();
+    imagePixels = g.getImageData(0, 0, c.width, c.height).data;
+    grad.imgBtn.textContent = 'choose a different image';
+    pickFromImage();
+  } catch {
+    gradMessage('couldn’t read that image. try a png or jpg', true);
+  }
+}
+grad.imgBtn.addEventListener('click', () => grad.imgFile.click());
+grad.imgFile.addEventListener('change', () => { loadImage(grad.imgFile.files[0]); grad.imgFile.value = ''; });
+grad.count.addEventListener('change', pickFromImage);
+
+function paintGradient() {
+  const a = normaliseHex(grad.first.value), b = normaliseHex(grad.second.value);
+  $('g-first-sw').style.background = a || 'transparent';
+  $('g-second-sw').style.background = b || 'transparent';
+  const stops = currentStops();
+  $('g-preview').style.background = stops ? `linear-gradient(in oklab to right, ${stops.join(', ')})` : 'transparent';
+  grad.first.classList.toggle('is-bad', !!grad.first.value && !a);
+  grad.second.classList.toggle('is-bad', !!grad.second.value && !b);
+}
+[grad.first, grad.second].forEach((el) => el.addEventListener('input', paintGradient));
+
+// the banner listing things that sit on several of the tracks being recoloured
+const typeOf = (c) => (c.kind === 'pattern' ? 'pattern' : project.model.channels.get(c.key)?.type === 5 ? 'automation' : 'sample');
+const nameOfEntity = (c) => (c.kind === 'pattern' ? project.model.patterns.get(c.key)?.name : project.model.channels.get(c.key)?.name) || `${typeOf(c)} ${c.key}`;
+const trackList = (t) => (t.length < 2 ? String(t[0]) : t.slice(0, -1).join(', ') + ' and ' + t[t.length - 1]);
+function showConflicts(conflicts) {
+  const order = { pattern: 0, sample: 1, automation: 2 };
+  const sorted = [...conflicts].sort((a, b) => order[typeOf(a)] - order[typeOf(b)] || a.key - b.key);
+  const box = $('banner-text');
+  box.textContent = '';
+  const head = document.createElement('p'); head.textContent = 'following conflicts:';
+  const ul = document.createElement('ul');
+  for (const c of sorted) { // names come from the file, so they are set as text, never as HTML
+    const li = document.createElement('li');
+    const name = document.createElement('span'); name.className = 'tool-banner__name'; name.textContent = nameOfEntity(c);
+    li.append(`- ${typeOf(c)} `, name, ` in track ${trackList(c.tracks)}`);
+    ul.append(li);
+  }
+  box.append(head, ul);
+  $('banner').hidden = false;
+  $('banner').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+const hideBanner = () => { $('banner').hidden = true; };
+
+grad.apply.addEventListener('click', () => {
+  if (!project) return;
+  const stops = currentStops();
+  const from = Number(grad.from.value), to = Number(grad.to.value), max = project.model.tracks.length;
+  if (!stops) {
+    paintGradient();
+    return gradMessage(modeSwitch.value() === 'image' ? 'choose an image first' : 'enter both colours as hex, like #aabbcc', true);
+  }
+  if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to > max) return gradMessage(`tracks must be whole numbers from 1 to ${max}`, true);
+  if (from > to) return gradMessage('the first track must come before the last track', true);
+  const plan = planRamp(project.model.items, stops, from, to);
+  if (plan.conflicts.length) { // block the whole apply: nothing is changed
+    showConflicts(plan.conflicts);
+    return gradMessage('nothing was applied. see the box above', true);
+  }
+  hideBanner();
+  colours.setEach(plan.entries);
+  syncPickerToSelection();
+  gradMessage(`applied to tracks ${from} to ${to}`);
+});
+
+// default range: track 1 through the last track that has a name or clips
+function defaultRange(model) {
+  const last = Math.max(1, ...model.items.map((i) => i.track), ...model.tracks.filter((t) => t.name).map((t) => t.index));
+  return [1, Math.min(last, model.tracks.length)];
+}
+
+function resetControls() {
+  unsubscribe?.(); unsubscribe = null; colours = null;
+  picker.setEnabled(false);
+  $('sel-type').textContent = 'none'; $('sel-name').textContent = 'none'; $('sel-name').title = '';
+  Object.values(btn).forEach((b) => { b.disabled = true; });
+  syncDownload();
+  toggleAllInTrack.disabled = true;
+  gradEls.forEach((el) => { el.disabled = true; });
+  gradMessage(''); hideBanner();
+  allInTrack = false; toggleAllInTrack.setAttribute('aria-pressed', 'false'); $('reset-sub').hidden = true;
+  cancelResetAll();
+}
+
+// ----- progress bar: fast at the start, slowing toward the end (ease-out)
+const ease = (t) => 1 - Math.pow(1 - t, 3);
+function setProgress(frac) {
+  const pct = Math.round(frac * 100);
+  $('progress-fill').style.width = pct + '%';
+  $('progress').setAttribute('aria-valuenow', String(pct));
+  $('pct').textContent = pct >= 100 ? 'done.' : pct + '%';
+}
+
+function animate(finishedRef) {
+  return new Promise((resolve) => {
+    const t0 = performance.now();
+    (function frame(now) {
+      const e = now - t0;
+      let f = ease(Math.min(e / SHOW_MS, 1));
+      if (!finishedRef.done) f = Math.min(f, 0.95); // never reach 100% before the work is really finished
+      setProgress(f);
+      if (finishedRef.done && e >= SHOW_MS) { setProgress(1); resolve(); } else requestAnimationFrame(frame);
+    })(t0);
+  });
+}
+
+function setCaption(text, isError = false) {
+  const c = $('caption');
+  c.classList.remove('is-visible'); // restart the fade-in each time
+  c.textContent = text;
+  c.classList.toggle('is-error', isError);
+  if (text) { void c.offsetWidth; c.classList.add('is-visible'); }
+}
+
+// single-line text that is as big as it can be (up to maxPx) while still fitting its box
+function fitLine(el, maxPx, minPx, textEl) {
+  el.style.fontSize = maxPx + 'px';
+  const need = textEl ? textEl.getBoundingClientRect().width : el.scrollWidth, have = el.clientWidth;
+  if (need > have) el.style.fontSize = Math.max(minPx, Math.floor(maxPx * (have / need) * 10) / 10) + 'px';
+}
+const keys = $('keys'), keysText = keys.querySelector('.tool-keys__text');
+const fitTexts = () => fitLine(keys, 17, 7, keysText);
+new ResizeObserver(fitTexts).observe(keys);
+addEventListener('load', fitTexts);
+document.fonts?.ready.then(fitTexts);
+
+function showStage(state) {
+  $('tool').toggleAttribute('data-loaded', state === 'loaded');
+  stage.dataset.state = state;
+  $('stage-empty').hidden = state !== 'empty';
+  $('pv-host').hidden = state !== 'loaded';
+}
+
+async function loadFile(file) {
+  if (!file) return;
+  setCaption('');
+  setProgress(0);
+  const ref = { done: false };
+  const anim = animate(ref);
+  let result, error;
+  try {
+    if (!/\.flp$/i.test(file.name)) throw new Error('that isn’t an .flp file');
+    if (file.size > MAX_FLP_BYTES) throw new Error('that file is too big for this tool (over 200 MB)');
+    const buf = await file.arrayBuffer();
+    const parsed = parseFLP(new Uint8Array(buf));
+    const model = buildModel(parsed);
+    if (!model.playlistOk) {
+      throw new Error(parseInt(model.version, 10) >= 25
+        ? `this project’s format isn’t recognised (saved by FL Studio ${model.version}). it may be newer than this tool supports`
+        : 'this project isn’t supported. it looks like it was saved by an older FL Studio than 25');
+    }
+    result = { name: file.name, buf, model };
+  } catch (e) {
+    error = e;
+  }
+  ref.done = true;
+  await anim;
+  if (error) {
+    project = null;
+    viewer?.destroy(); viewer = null; resetControls();
+    $('pct').textContent = 'error';
+    setCaption(error.message.startsWith('that') || error.message.startsWith('this') ? error.message : 'couldn’t read that file: ' + error.message, true);
+    showStage('empty');
+    return;
+  }
+  project = result;
+  setCaption('successfully uploaded');
+  viewer?.destroy(); resetControls();
+  showStage('loaded'); // the host must be visible before it is measured
+  colours = createColourState(result.model);
+  viewer = mountViewer($('pv-host'), result.model, { state: colours, onSelect: () => { syncPickerToSelection(); syncSelection(); } });
+  unsubscribe = colours.subscribe(syncButtons);
+  picker.setEnabled(true);
+  const [from, to] = defaultRange(result.model);
+  gradEls.forEach((el) => { el.disabled = false; });
+  grad.from.max = grad.to.max = String(result.model.tracks.length);
+  grad.from.value = String(from); grad.to.value = String(to);
+  syncSelection();
+}
+
+// Build the new file from a fresh parse of the original bytes, so the original is never touched
+// and the page's own copy stays as loaded.
+function downloadRecoloured() {
+  if (!project || !colours || !colours.changeCount()) return;
+  const parsed = parseFLP(new Uint8Array(project.buf));
+  const model = buildModel(parsed);
+  const { skipped, skippedPatterns } = applyColours(parsed, model, colours.changes());
+  const left = skipped.length + skippedPatterns.length; // things the file had no place for a colour in
+  const blob = new Blob([writeFLP(parsed)], { type: 'application/octet-stream' });
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = project.name.replace(/\.flp$/i, '') + ' (recoloured).flp';
+  document.body.append(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 10000);
+  setCaption(left ? `saved. ${left} item${left === 1 ? '' : 's'} had no colour in the file and kept FL’s default` : 'saved a new copy. your original is untouched');
+}
+$('download-btn').addEventListener('click', downloadRecoloured);
+$('upload-btn').addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => { loadFile(fileInput.files[0]); fileInput.value = ''; });
+
+// drag and drop anywhere on the page
+let dragDepth = 0;
+addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; stage.classList.add('is-dragover'); } });
+addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) stage.classList.remove('is-dragover'); });
+addEventListener('dragover', (e) => e.preventDefault());
+addEventListener('drop', (e) => {
+  e.preventDefault(); dragDepth = 0; stage.classList.remove('is-dragover');
+  loadFile(e.dataTransfer?.files[0]);
+});
+
+$('banner-close').addEventListener('click', hideBanner);
+showStage('empty');

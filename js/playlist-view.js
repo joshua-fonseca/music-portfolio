@@ -1,0 +1,500 @@
+// FL-style playlist viewer: a pattern/sample/automation list on the left, and the
+// playlist (track headers, bar ruler, clips) drawn on a canvas, with custom scrollbars.
+// Click (shift+click for several) to select tracks, patterns, samples and automations; colours
+// come from the shared colour state (colour-state.js), so edits show up here straight away.
+import { DEFAULT_COLOUR } from './colour-state.js';
+
+const HEAD_W = 96;   // track header column, px
+const RULER_H = 22;  // bar-number ruler, px
+const GRID_BG = '#282528', GRID_ALT = '#2d2a2d', LINE = '#3a363a', LINE_STRONG = '#4a454a';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const rgbCss = (c, k = 1, add = 0) =>
+  `rgb(${[c.r, c.g, c.b].map((x) => clamp(Math.round(x * k + add), 0, 255)).join(',')})`;
+
+// How FL draws a clip from its stored colour c. Measured pixel by pixel from FL 25
+// screenshots of nine clips with known colours (title bar rows are within about 0-6
+// of 255 on average, 12 at worst; the body is within about 5 for most colours):
+//   body        = 0.477*c - 7.3  (so very dark colours come out almost black)
+//   title bar   = 1px edge (0.77*c); 1px highlight (c + lift, capped at 255, where
+//                 lift = 0.2*(brightness-45)); a gradient from min(0.911*c + 0.135*avg - 6.3, 228)
+//                 down to min(0.926*c + 0.044*avg - 5.9, 221); a last row at min(c+10,255)-16; 1px edge
+//                 (gradient refitted on 25 more clips from the att4 and Velvet label-test projects:
+//                 rms error about 2 per channel, 5-7 at worst)
+//   notes/waves = a lighter tint of c (about c+72)
+// The saved file always gets the exact picked colour; this is only the preview.
+export function shadeClip(c) {
+  const avg = (c.r + c.g + c.b) / 3, lift = Math.max(0, 0.2 * (avg - 45));
+  const bar = (a, b, g, max) => rgbCss({ r: Math.min(a * c.r + b * avg + g, max), g: Math.min(a * c.g + b * avg + g, max), b: Math.min(a * c.b + b * avg + g, max) });
+  return {
+    body: rgbCss(c, 0.477, -7.3), edge: rgbCss(c, 0.77), highlight: rgbCss(c, 1, lift),
+    barTop: bar(0.911, 0.135, -6.3, 228), barBottom: bar(0.926, 0.044, -5.9, 221),
+    last: rgbCss({ r: Math.min(c.r + 10, 255), g: Math.min(c.g + 10, 255), b: Math.min(c.b + 10, 255) }, 1, -16),
+    mark: rgbCss(c, 1, 72),
+    text: rgbCss(darkHue(c)),
+  };
+}
+// hue (0..6) of a colour, and hue/saturation/value back to a colour
+function hue6(c) {
+  const mx = Math.max(c.r, c.g, c.b), d = mx - Math.min(c.r, c.g, c.b);
+  if (!d) return 0;
+  return mx === c.r ? ((c.g - c.b) / d + 6) % 6 : mx === c.g ? (c.b - c.r) / d + 2 : (c.r - c.g) / d + 4;
+}
+function hsv(h, sat, v) {
+  const f = (n) => { const k = (n + h) % 6; return v * 255 * (1 - sat * Math.max(0, Math.min(k, 4 - k, 1))); };
+  return { r: f(5), g: f(3), b: f(1) };
+}
+// label colour on bright clips: FL uses near-black with a faint tint of the clip's hue
+function darkHue(c, v = 0.12) { return hsv(hue6(c), 1, v); }
+const brightness = (c) => (c.r * 299 + c.g * 587 + c.b * 114) / 1000;
+// FL clip labels: dark text on bright clips, light text on the rest. Measured in FL 25:
+// light labels up to brightness 132, dark labels from 138 up (so the cutoff is about 135).
+const LABEL_CUTOFF = 135;
+const isLight = (c) => brightness(c) > LABEL_CUTOFF;
+// Light label colour, measured in FL 25: white from brightness about 50 up. On darker
+// clips FL tints the label with the clip's hue: a faint tint on patterns (up to saturation
+// 0.22), a strong one on audio clips (about 0.6, e.g. a dark vocals clip gets a blue label).
+function lightLabel(c, kind) {
+  const b = brightness(c);
+  const sat = kind === 'pattern' ? 0.22 * clamp((48 - b) / 8, 0, 1) : b < 48 ? 0.6 : 0;
+  return sat ? rgbCss(hsv(hue6(c), sat, kind === 'pattern' ? 0.97 : 1)) : '#ffffff';
+}
+
+const ICONS = {
+  patterns: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><rect x="3" y="5" width="18" height="14" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M8 5v14M12 5v14M16 5v14" stroke="currentColor" stroke-width="1.4"/><rect x="6.6" y="5" width="2.8" height="8" /><rect x="10.6" y="5" width="2.8" height="8"/><rect x="14.6" y="5" width="2.8" height="8"/></svg>',
+  samples: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M3 12h1M6 8v8M9 4v16M12 7v10M15 9v6M18 6v12M21 12h-1"/></svg>',
+  automations: '<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M5 19L19 5"/><circle cx="5" cy="19" r="2.2" fill="currentColor"/><circle cx="19" cy="5" r="2.2" fill="currentColor"/></svg>',
+};
+const TAB_LABEL = { patterns: 'patterns', samples: 'samples', automations: 'automations' };
+
+// small deterministic random so placeholder "notes" don't change between redraws
+const seeded = (seed) => () => ((seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296);
+
+// custom scrollbar: `el` holds one .pv-thumb. get() -> {pos, view, total} in px.
+function scrollbar(el, axis, get, set, signal) {
+  const thumb = el.querySelector('.pv-thumb');
+  const horiz = axis === 'x';
+  const metrics = () => {
+    const { pos, view, total } = get();
+    const track = horiz ? el.clientWidth : el.clientHeight;
+    const len = clamp((view / Math.max(total, 1)) * track, 28, track);
+    const max = Math.max(total - view, 0);
+    return { pos, view, total, track, len, max, free: track - len };
+  };
+  const update = () => {
+    const m = metrics();
+    const off = m.max ? (m.pos / m.max) * m.free : 0;
+    thumb.style[horiz ? 'width' : 'height'] = m.len + 'px';
+    thumb.style[horiz ? 'left' : 'top'] = off + 'px';
+    el.classList.toggle('is-idle', m.max <= 0);
+  };
+  thumb.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    thumb.setPointerCapture(e.pointerId);
+    const start = horiz ? e.clientX : e.clientY, m = metrics(), p0 = m.pos;
+    const move = (ev) => {
+      const d = (horiz ? ev.clientX : ev.clientY) - start;
+      set(clamp(p0 + (m.free ? (d / m.free) * m.max : 0), 0, m.max));
+    };
+    const up = () => { thumb.removeEventListener('pointermove', move); thumb.removeEventListener('pointerup', up); };
+    thumb.addEventListener('pointermove', move);
+    thumb.addEventListener('pointerup', up);
+  }, { signal });
+  el.addEventListener('pointerdown', (e) => { // click on the empty track: jump a page
+    if (e.target !== el) return;
+    const m = metrics(), r = el.getBoundingClientRect();
+    const click = horiz ? e.clientX - r.left : e.clientY - r.top;
+    const off = m.max ? (m.pos / m.max) * m.free : 0;
+    set(clamp(m.pos + (click < off ? -m.view : m.view) * 0.9, 0, m.max));
+  }, { signal });
+  return update;
+}
+
+export function mountViewer(host, model, opts) {
+  const ac = new AbortController();
+  const { signal } = ac;
+  const tpb = model.ticksPerBar || 384;
+
+  // ----- what to show
+  const items = model.items;
+  const usedTracks = items.map((i) => i.track);
+  const lastRow = Math.max(...usedTracks, ...model.tracks.filter((t) => t.name).map((t) => t.index), 1);
+  const rows = Math.max(lastRow + 1, 10);
+  const endTick = Math.max(...items.map((i) => i.start + i.length), tpb * 4);
+  const padTicks = tpb * 8;
+  const chanOf = (i) => model.channels.get(i.ref);
+  const kindOf = (it) => (it.kind === 'pattern' ? 'pattern' : chanOf(it)?.type === 5 ? 'automation' : 'sample');
+  const { state, onSelect = () => {} } = opts;
+  const entityKind = (it) => (it.kind === 'pattern' ? 'pattern' : 'channel'); // which colour an item uses
+  const colourOf = (it) => state.get(entityKind(it), it.ref);
+  const nameOf = (it) => (it.kind === 'pattern' ? model.patterns.get(it.ref)?.name || 'pattern ' + it.ref : chanOf(it)?.name || 'channel ' + it.ref);
+
+  // list pane entries: only things placed on a track (unplaced ones stay hidden)
+  const lists = { patterns: new Map(), samples: new Map(), automations: new Map() };
+  for (const it of items) {
+    const k = kindOf(it);
+    const tab = k === 'pattern' ? 'patterns' : k === 'automation' ? 'automations' : 'samples';
+    if (!lists[tab].has(it.ref)) lists[tab].set(it.ref, { ref: it.ref, name: nameOf(it), kind: entityKind(it), type: k });
+  }
+
+  // ----- selection: what is selected is a set of "things with a colour" (a track, a pattern, a channel)
+  const selected = new Map(); // "kind:key" -> { kind, key, type, name }, in the order they were picked
+  const selKey = (kind, key) => `${kind}:${key}`;
+  const isSel = (kind, key) => selected.has(selKey(kind, key));
+  const entityOf = (it) => ({ kind: entityKind(it), key: it.ref, type: kindOf(it), name: nameOf(it) });
+  const trackEntity = (n) => ({ kind: 'track', key: n, type: 'track', name: model.tracks[n - 1]?.name || 'track ' + n });
+  function changeSelection(fn) {
+    fn();
+    onSelect([...selected.values()]);
+    refresh();
+  }
+  function select(ent, additive) {
+    changeSelection(() => {
+      const k = selKey(ent.kind, ent.key);
+      if (additive) { if (!selected.delete(k)) selected.set(k, ent); }
+      else { selected.clear(); selected.set(k, ent); }
+    });
+  }
+  const clearSelection = () => { if (selected.size) changeSelection(() => selected.clear()); };
+
+  // ----- DOM
+  host.innerHTML = `
+    <div class="pv">
+      <div class="pv-list">
+        <div class="pv-tabs" role="tablist" aria-label="project items">
+          ${Object.keys(ICONS).map((k) => `<button type="button" role="tab" class="pv-tab" data-tab="${k}" aria-label="${TAB_LABEL[k]}" title="${TAB_LABEL[k]}">${ICONS[k]}</button>`).join('')}
+        </div>
+        <div class="pv-listbody">
+          <ul class="pv-items" role="listbox" tabindex="0"></ul>
+          <div class="pv-vscroll pv-lscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+        </div>
+      </div>
+      <div class="pv-resize" role="separator" aria-orientation="vertical" aria-label="resize the list panel (drag, or use the left and right arrow keys)" tabindex="0"></div>
+      <div class="pv-main">
+        <div class="pv-hscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+        <div class="pv-playlist">
+          <canvas class="pv-canvas" role="img" aria-label="playlist"></canvas>
+          <div class="pv-vscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+        </div>
+      </div>
+    </div>`;
+  const $ = (s) => host.querySelector(s);
+  const canvas = $('.pv-canvas'), ctx = canvas.getContext('2d');
+  const listEl = $('.pv-items');
+
+  let tab = 'patterns';
+  // tile height in px per tab (alt+wheel over the list changes the current tab only)
+  const tileSizes = { patterns: 32, samples: 32, automations: 32 };
+  const tabScroll = { patterns: 0, samples: 0, automations: 0 };
+  const tileH = () => tileSizes[tab];
+  const MIN_TILE = 22, MAX_TILE = 130, TILE_GAP = 3;
+  // same title-bar rule as the playlist clips, with a slightly smaller share of the tile
+  const tileBar = (h) => Math.max(8, Math.min(Math.round(h * 0.47), Math.round(17.3 + 0.027 * h)));
+  let updateList = () => {};
+  function renderList(keepScroll = false) {
+    const keep = listEl.scrollTop;
+    host.querySelectorAll('.pv-tab').forEach((b) => b.setAttribute('aria-selected', String(b.dataset.tab === tab)));
+    const entries = [...lists[tab].values()].sort((a, b) => a.ref - b.ref);
+    listEl.innerHTML = entries.length ? '' : `<li class="pv-empty">none placed on a track</li>`;
+    const bar = tileBar(tileH()), font = Math.max(9, Math.round(bar * 0.62));
+    for (const e of entries) {
+      const colour = state.get(e.kind, e.ref), s = shadeClip(colour), li = document.createElement('li');
+      const on = isSel(e.kind, e.ref);
+      li.className = 'pv-item' + (on ? ' is-selected' : ''); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(on)); li.dataset.ref = e.ref;
+      li.style.background = s.body; li.style.height = tileH() + 'px';
+      li.innerHTML = `<span class="pv-item__bar" style="height:${bar}px;line-height:${bar}px;font-size:${font}px;background:linear-gradient(${s.barTop},${s.barBottom});color:${isLight(colour) ? s.text : lightLabel(colour, tab === 'patterns' ? 'pattern' : 'sample')}"></span>`;
+      li.firstChild.textContent = e.name;
+      listEl.append(li);
+    }
+    listEl.scrollTop = keepScroll ? keep : 0;
+    updateList();
+  }
+  host.querySelectorAll('.pv-tab').forEach((b) => b.addEventListener('click', () => { tabScroll[tab] = listEl.scrollTop; tab = b.dataset.tab; renderList(); listEl.scrollTop = tabScroll[tab]; updateList(); }, { signal }));
+  renderList();
+  updateList = scrollbar($('.pv-lscroll'), 'y',
+    () => ({ pos: listEl.scrollTop, view: listEl.clientHeight, total: listEl.scrollHeight }),
+    (v) => { listEl.scrollTop = v; }, signal);
+  listEl.addEventListener('scroll', () => updateList(), { signal });
+  const listRO = new ResizeObserver(() => updateList());
+  listRO.observe(listEl);
+  updateList();
+  listEl.addEventListener('click', (e) => {
+    const li = e.target.closest('.pv-item'); if (!li) return;
+    const ent = lists[tab].get(+li.dataset.ref); if (!ent) return;
+    select({ kind: ent.kind, key: ent.ref, type: ent.type, name: ent.name }, e.shiftKey);
+  }, { signal });
+  // alt+wheel over the list resizes the tiles (keeping the tile under the pointer in place)
+  listEl.addEventListener('wheel', (e) => {
+    if (!e.altKey) return; // plain wheel scrolls the list natively
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY, d = dy || e.deltaX;
+    const my = e.clientY - listEl.getBoundingClientRect().top;
+    const anchor = (listEl.scrollTop + my) / (tileH() + TILE_GAP);
+    tileSizes[tab] = clamp(tileH() * Math.exp(-d * 0.002), MIN_TILE, MAX_TILE);
+    renderList(true);
+    listEl.scrollTop = anchor * (tileH() + TILE_GAP) - my;
+    updateList();
+  }, { passive: false, signal });
+
+  // ----- resizable list panel: drag the handle, or focus it and use the arrow keys
+  const pv = $('.pv'), handle = $('.pv-resize');
+  const MIN_LIST = 112;
+  let listW = clamp(Math.round(pv.clientWidth * 0.34), MIN_LIST, 168); // roomy on wide screens, slimmer when the window is narrow
+  const setListW = (w) => {
+    listW = clamp(w, MIN_LIST, Math.max(MIN_LIST, pv.clientWidth * 0.5));
+    pv.style.setProperty('--pv-list-w', listW + 'px');
+  };
+  setListW(listW);
+  handle.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    handle.setPointerCapture(e.pointerId);
+    const x0 = e.clientX, w0 = listW;
+    const move = (ev) => setListW(w0 + ev.clientX - x0);
+    const up = () => { handle.removeEventListener('pointermove', move); handle.removeEventListener('pointerup', up); handle.classList.remove('is-dragging'); };
+    handle.classList.add('is-dragging');
+    handle.addEventListener('pointermove', move);
+    handle.addEventListener('pointerup', up);
+  }, { signal });
+  handle.addEventListener('keydown', (e) => {
+    if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') { e.preventDefault(); setListW(listW + (e.key === 'ArrowRight' ? 16 : -16)); }
+  }, { signal });
+
+  // ----- view state
+  let W = 0, H = 0, dpr = 1;
+  let scrollX = 0, scrollY = 0;
+  let ppt = 0.3;       // pixels per tick
+  let rowH = 44;       // pixels per track
+  const MIN_PPT = 0.01, MAX_PPT = 2.5, MIN_ROW = 14, MAX_ROW = 160;
+  let fitted = false;
+
+  const gridW = () => Math.max(W - HEAD_W, 1);
+  const gridH = () => Math.max(H - RULER_H, 1);
+  const totalW = () => (endTick + padTicks) * ppt;
+  const totalH = () => rows * rowH;
+  const clampScroll = () => {
+    scrollX = clamp(scrollX, 0, Math.max(totalW() - gridW(), 0));
+    scrollY = clamp(scrollY, 0, Math.max(totalH() - gridH(), 0));
+  };
+
+  const updateH = scrollbar($('.pv-hscroll'), 'x', () => ({ pos: scrollX, view: gridW(), total: totalW() }), (v) => { scrollX = v; redraw(); }, signal);
+  const updateV = scrollbar($('.pv-playlist .pv-vscroll'), 'y', () => ({ pos: scrollY, view: gridH(), total: totalH() }), (v) => { scrollY = v; redraw(); }, signal);
+
+  // ----- drawing
+  function draw() {
+    const g = ctx;
+    g.setTransform(dpr, 0, 0, dpr, 0, 0);
+    g.clearRect(0, 0, W, H);
+    g.fillStyle = GRID_BG; g.fillRect(0, 0, W, H);
+    g.textBaseline = 'middle';
+
+    const barPx = tpb * ppt;
+    const step = [1, 2, 4, 8, 16, 32, 64, 128].find((n) => n * barPx >= 34) || 256;
+    const t0 = scrollX / ppt, t1 = (scrollX + gridW()) / ppt;
+    const b0 = Math.floor(t0 / tpb), b1 = Math.ceil(t1 / tpb);
+    const r0 = Math.max(0, Math.floor(scrollY / rowH)), r1 = Math.min(rows, Math.ceil((scrollY + gridH()) / rowH));
+
+    // grid (clipped to the area right of the headers and under the ruler)
+    g.save();
+    g.beginPath(); g.rect(HEAD_W, RULER_H, gridW(), gridH()); g.clip();
+    for (let r = r0; r < r1; r++) {
+      const y = RULER_H + r * rowH - scrollY;
+      if (r % 2) { g.fillStyle = GRID_ALT; g.fillRect(HEAD_W, y, gridW(), rowH); }
+      g.fillStyle = LINE; g.fillRect(HEAD_W, y + rowH - 1, gridW(), 1);
+    }
+    for (let b = Math.floor(b0 / step) * step; b <= b1; b += step) {
+      g.fillStyle = b % (step * 4) === 0 ? LINE_STRONG : LINE;
+      g.fillRect(Math.round(HEAD_W + b * barPx - scrollX), RULER_H, 1, gridH());
+    }
+    // clips
+    for (const it of items) {
+      if (it.track < 1 || it.track > rows) continue;
+      const r = it.track - 1;
+      if (r < r0 || r >= r1) continue;
+      const x = HEAD_W + it.start * ppt - scrollX, w = Math.max(2, it.length * ppt);
+      if (x + w < HEAD_W || x > W) continue;
+      drawClip(g, it, x, RULER_H + r * rowH - scrollY + 1, w, rowH - 2);
+    }
+    g.restore();
+
+    // ruler
+    g.fillStyle = '#1d1a1d'; g.fillRect(HEAD_W, 0, gridW(), RULER_H);
+    g.save(); g.beginPath(); g.rect(HEAD_W, 0, gridW(), RULER_H); g.clip();
+    g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.fillStyle = '#b5aebb';
+    for (let b = Math.floor(b0 / step) * step; b <= b1; b += step) {
+      const x = Math.round(HEAD_W + b * barPx - scrollX);
+      g.fillStyle = LINE_STRONG; g.fillRect(x, RULER_H - 6, 1, 6);
+      g.fillStyle = '#b5aebb'; g.fillText(String(b + 1), x + 4, RULER_H / 2);
+    }
+    g.restore();
+
+    // track headers
+    g.save();
+    g.beginPath(); g.rect(0, RULER_H, HEAD_W, gridH()); g.clip();
+    for (let r = r0; r < r1; r++) {
+      const y = RULER_H + r * rowH - scrollY, t = model.tracks[r];
+      const c = t ? state.get('track', r + 1) : DEFAULT_COLOUR;
+      g.fillStyle = rgbCss(c); rightRounded(g, 0, y, HEAD_W - 4, rowH - 1); g.fill();
+      g.fillStyle = isLight(c) ? '#1d1a1d' : '#ffffff';
+      g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
+      g.fillText(clipText(g, t?.name || 'Track ' + (r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
+      if (isSel('track', r + 1)) outline(g, 0, y, HEAD_W - 4, rowH - 1, true);
+    }
+    g.restore();
+    g.fillStyle = '#1d1a1d'; g.fillRect(0, 0, HEAD_W, RULER_H);
+  }
+
+  // a rectangle path with the two right-hand corners rounded (track headers)
+  const HEAD_RADIUS = 4;
+  function rightRounded(g, x, y, w, h, inset = 0) {
+    const r = Math.max(0, Math.min(HEAD_RADIUS - inset, (h - 2 * inset) / 2)), l = x + inset, t = y + inset, rt = x + w - inset, b = y + h - inset;
+    g.beginPath();
+    g.moveTo(l, t); g.lineTo(rt - r, t); g.arcTo(rt, t, rt, t + r, r);
+    g.lineTo(rt, b - r); g.arcTo(rt, b, rt - r, b, r); g.lineTo(l, b); g.closePath();
+  }
+
+  // selection outline: white, with a thin dark line inside it so it also shows on light colours
+  function outline(g, x, y, w, h, rounded = false) {
+    g.save();
+    if (rounded) {
+      g.lineWidth = 2; g.strokeStyle = '#ffffff'; rightRounded(g, x, y, w, h, 1); g.stroke();
+      g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.6)'; rightRounded(g, x, y, w, h, 2.5); g.stroke();
+    } else {
+      g.lineWidth = 2; g.strokeStyle = '#ffffff'; g.strokeRect(x + 1, y + 1, w - 2, h - 2);
+      g.lineWidth = 1; g.strokeStyle = 'rgba(0,0,0,.6)'; g.strokeRect(x + 2.5, y + 2.5, w - 5, h - 5);
+    }
+    g.restore();
+  }
+
+  function clipText(g, text, maxW) {
+    if (g.measureText(text).width <= maxW) return text;
+    while (text.length > 1 && g.measureText(text + '…').width > maxW) text = text.slice(0, -1);
+    return text + '…';
+  }
+
+  function drawClip(g, it, x, y, w, h) {
+    const kind = kindOf(it), c = colourOf(it), s = shadeClip(c);
+    // In FL the body of a clip (patterns, samples and automations alike) takes the TRACK's colour,
+    // shaded; the title bar and the notes/waveform/line use the clip's own colour. (Checked on a
+    // track with two differently coloured patterns: both bodies were the same shade of the track colour.)
+    g.fillStyle = shadeClip(state.get('track', it.track)).body; g.fillRect(x, y, w, h);
+    const bar = Math.max(6, Math.min(Math.round(h * 0.55), Math.round(17.3 + 0.027 * h))); // title bar height incl. both edges: 19px at 50px rows, 23px at 218px rows (measured)
+    if (bar >= 10 && w >= 3) {
+      g.fillStyle = s.edge; g.fillRect(x, y, w, 1); g.fillRect(x, y + bar - 1, w, 1);
+      g.fillStyle = s.highlight; g.fillRect(x, y + 1, w, 1);
+      const grad = g.createLinearGradient(0, y + 2, 0, y + bar - 2);
+      grad.addColorStop(0, s.barTop); grad.addColorStop(1, s.barBottom);
+      g.fillStyle = grad; g.fillRect(x, y + 2, w, bar - 4);
+      g.fillStyle = s.last; g.fillRect(x, y + bar - 2, w, 1);
+    } else { g.fillStyle = s.barTop; g.fillRect(x, y, w, bar); }
+    // placeholder contents (simple on purpose)
+    if (h >= 28 && w >= 8) {
+      g.save(); g.beginPath(); g.rect(x, y + bar, w, h - bar); g.clip();
+      g.fillStyle = s.mark; g.strokeStyle = s.mark; g.lineWidth = 1;
+      const rnd = seeded(it.ref * 7919 + (kind === 'pattern' ? 1 : 2)), top = y + bar + 3, ph = h - bar - 6;
+      if (kind === 'pattern') {
+        for (let n = 0, xx = x + 2; xx < x + w && n < 400; n++) {
+          const nw = 3 + rnd() * 14; g.fillRect(xx, top + Math.floor(rnd() * 6) * (ph / 6), Math.min(nw, x + w - xx), 2);
+          xx += nw + 2 + rnd() * 10;
+        }
+      } else if (kind === 'sample') {
+        g.beginPath();
+        for (let xx = x; xx < x + w; xx += 3) { const a = (0.35 + 0.5 * rnd()) * ph / 2; g.moveTo(xx, top + ph / 2 - a); g.lineTo(xx, top + ph / 2 + a); }
+        g.stroke();
+      } else {
+        g.beginPath(); g.moveTo(x, top + ph); g.lineTo(x + w, top); g.stroke();
+      }
+      g.restore();
+    }
+    if (w > 36 && h >= 20) {
+      g.save(); g.beginPath(); g.rect(x, y, w, bar); g.clip();
+      g.font = `${Math.max(9, Math.round(bar * 0.58))}px "Cascadia Mono", ui-monospace, Consolas, monospace`;
+      g.fillStyle = isLight(c) ? s.text : lightLabel(c, kind);
+      g.fillText(nameOf(it), x + 4, y + bar / 2 + 1);
+      g.restore();
+    }
+    if (isSel(entityKind(it), it.ref)) outline(g, x, y, w, h);
+  }
+
+  let raf = 0;
+  function redraw() {
+    clampScroll(); updateH(); updateV();
+    if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw(); });
+  }
+
+  // ----- sizing
+  function resize() {
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return;
+    dpr = window.devicePixelRatio || 1;
+    W = Math.round(r.width); H = Math.round(r.height);
+    canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
+    if (!fitted) { // first layout: show about the first 48 bars (or the whole song if shorter)
+      fitted = true;
+      const bars = clamp(Math.ceil((endTick + tpb) / tpb), 8, 48);
+      ppt = clamp(gridW() / (bars * tpb), MIN_PPT, MAX_PPT);
+    }
+    redraw();
+  }
+  const ro = new ResizeObserver(resize);
+  ro.observe(canvas);
+  addEventListener('resize', resize, { signal });
+
+  // ----- wheel: plain = scroll, ctrl = horizontal zoom, alt = vertical zoom, shift = sideways
+  canvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    const mx = e.clientX - rect.left - HEAD_W, my = e.clientY - rect.top - RULER_H;
+    const dy = e.deltaMode === 1 ? e.deltaY * 32 : e.deltaY, dx = e.deltaMode === 1 ? e.deltaX * 32 : e.deltaX;
+    if (e.ctrlKey) {
+      const tick = (scrollX + Math.max(mx, 0)) / ppt;
+      ppt = clamp(ppt * Math.exp(-dy * 0.002), MIN_PPT, MAX_PPT);
+      scrollX = tick * ppt - Math.max(mx, 0);
+    } else if (e.altKey) {
+      const row = (scrollY + Math.max(my, 0)) / rowH;
+      rowH = clamp(rowH * Math.exp(-(dy || dx) * 0.002), MIN_ROW, MAX_ROW);
+      scrollY = row * rowH - Math.max(my, 0);
+    } else if (e.shiftKey) {
+      scrollX += dy || dx;
+    } else {
+      scrollY += dy; scrollX += dx;
+    }
+    redraw();
+  }, { passive: false, signal });
+
+  // ----- clicking: a track header selects the track, a clip selects its pattern or channel
+  canvas.addEventListener('click', (e) => {
+    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
+    let hit = null;
+    if (y >= RULER_H) {
+      const row = Math.floor((y - RULER_H + scrollY) / rowH);
+      if (row >= 0 && row < rows) {
+        if (x < HEAD_W) { if (model.tracks[row]) hit = trackEntity(row + 1); }
+        else if ((y - RULER_H + scrollY) - row * rowH >= 1 && (y - RULER_H + scrollY) - row * rowH < rowH - 1) {
+          for (let i = items.length - 1; i >= 0; i--) { // the last one is drawn on top
+            const it = items[i];
+            if (it.track - 1 !== row) continue;
+            const x0 = HEAD_W + it.start * ppt - scrollX;
+            if (x >= x0 && x < x0 + Math.max(2, it.length * ppt)) { hit = entityOf(it); break; }
+          }
+        }
+      }
+    }
+    if (hit) select(hit, e.shiftKey);
+    else if (!e.shiftKey) clearSelection();
+  }, { signal });
+  pv.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearSelection(); }, { signal });
+
+  // colours changed (picker, reset...) or the selection changed: rebuild the list tiles and redraw
+  let rf = 0;
+  function refresh() {
+    if (rf) return;
+    rf = requestAnimationFrame(() => { rf = 0; renderList(true); redraw(); });
+  }
+  const unsubscribe = state.subscribe(refresh);
+
+  return {
+    destroy() { ac.abort(); unsubscribe(); ro.disconnect(); listRO.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rf); host.innerHTML = ''; },
+    redraw, refresh, clearSelection,
+    getSelection: () => [...selected.values()],
+  };
+}

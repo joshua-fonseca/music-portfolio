@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>fl-colourize — kkura</title>
+    <meta name="description" content="a free tool to recolour the tracks, patterns and samples of your FL Studio project. runs in your browser.">
+        <link rel="canonical" href="https://kkura.space/tools.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="kkura">
+    <meta property="og:title" content="fl-colourize — kkura">
+    <meta property="og:description" content="a free tool to recolour the tracks, patterns and samples of your FL Studio project. runs in your browser.">
+    <meta property="og:url" content="https://kkura.space/tools.html">
+    <meta property="og:image" content="https://kkura.space/assets/images/preview.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="kkura portfolio site landing page">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="fl-colourize — kkura">
+    <meta name="twitter:description" content="a free tool to recolour the tracks, patterns and samples of your FL Studio project. runs in your browser.">
+    <meta name="twitter:image" content="https://kkura.space/assets/images/preview.png">
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/tools.css">
+</head>
+<body data-page="tools">
+    <main>
+        <div class="page">
+            <h1 class="page-title"><span aria-hidden="true">&gt;&gt;&gt; </span>fl-colourize</h1>
+
+            <div class="tool-inner">
+            <p class="tool-desktop-only-msg" hidden>this webpage can only be viewed on desktop</p>
+
+            <section class="tool-top">
+                <p class="tool-top__lead">do you want to colour your projects like this?</p>
+                <div class="tool-samples">
+                    <div class="tool-sample"><img src="assets/images/tools/sample-pink-purple.png" width="2717" height="1190" alt="an FL Studio playlist coloured in a blue to pink gradient" decoding="async"></div>
+                    <div class="tool-sample"><img src="assets/images/tools/sample-blue-green.png" width="2485" height="1178" alt="an FL Studio playlist coloured in a blue to green gradient" decoding="async"></div>
+                </div>
+                <div class="divider tool-divider" aria-hidden="true">
+                    <svg viewBox="0 0 40 28"><path d="M8 6l8 8-8 8-8-8z" fill="currentColor"/><path d="M26 0l14 14-14 14-14-14z" fill="currentColor"/></svg>
+                    <span class="divider__line"></span>
+                    <svg viewBox="0 0 40 28" style="transform:scaleX(-1)"><path d="M8 6l8 8-8 8-8-8z" fill="currentColor"/><path d="M26 0l14 14-14 14-14-14z" fill="currentColor"/></svg>
+                </div>
+                <p class="tool-top__blurb">here is a tool that makes it easier for you,<br>to colour your tracks and audio samples just like me</p>
+                <p class="tool-top__note"><span aria-hidden="true">* </span>your files stay on your device. all processing happens in your browser</p>
+            </section>
+
+            <section class="tool-app" id="tool" aria-label="fl-colourize">
+                <div class="tool-upload">
+                    <div class="tool-upload__btn">
+                        <button type="button" class="btn-more" id="upload-btn">
+                            <span class="btn-more__chev btn-more__chev--left" aria-hidden="true"></span>
+                            <span class="btn-more__plate">upload</span>
+                            <span class="btn-more__chev btn-more__chev--right" aria-hidden="true"></span>
+                        </button>
+                        <input type="file" id="file" accept=".flp" hidden>
+                        <p class="tool-upload__caption" id="caption" aria-live="polite"></p>
+                    </div>
+                    <div class="tool-progress" role="progressbar" aria-label="loading project" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" id="progress">
+                        <div class="tool-progress__in"><div class="tool-progress__fill" id="progress-fill"></div></div>
+                    </div>
+                    <p class="tool-upload__pct" id="pct">0%</p>
+                </div>
+
+                <div class="tool-banner" id="banner" role="alert" hidden>
+                    <div class="tool-banner__text" id="banner-text"></div>
+                    <button type="button" class="tool-banner__close" id="banner-close">close</button>
+                </div>
+
+                <div class="tool-dl">
+                        <button type="button" class="tool-dl__link" id="download-btn" disabled title="change a colour first">>>> download new .flp</button>
+                </div>
+
+                <div class="tool-viewer">
+                    <aside class="tool-side" aria-label="colour controls">
+                        <p class="tool-side__sel">selected: <em id="sel-type">none</em></p>
+                        <p class="tool-side__sel">name: <em id="sel-name">none</em></p>
+                        <button type="button" class="tool-toggle" id="btn-alltrack" aria-pressed="false" disabled><span class="tool-toggle__box" aria-hidden="true"></span><span>recolour all in track</span></button>
+                        <div id="cp" class="tool-side__picker"></div>
+                        <button type="button" class="tool-btn" id="btn-deselect" disabled>deselect current selection</button>
+                        <button type="button" class="tool-btn" id="btn-reset" disabled><span>reset to original</span><span class="tool-btn__sub" id="reset-sub" hidden>(all in track)</span></button>
+                        <hr>
+                        <h2 class="tool-side__h">gradient builder</h2>
+                        <div class="tool-seg" id="g-mode" role="radiogroup" aria-label="where the gradient colours come from" style="--n:2;--i:0">
+                            <span class="tool-seg__thumb" aria-hidden="true"></span>
+                            <button type="button" role="radio" aria-checked="true" data-value="two" disabled>two colours</button>
+                            <button type="button" role="radio" aria-checked="false" data-value="image" disabled>from image</button>
+                        </div>
+                        <div class="tool-group" id="g-two">
+                        <div class="tool-field"><label for="g-first">first colour:</label><div class="tool-field__row"><span class="tool-sw" id="g-first-sw" aria-hidden="true"></span><input type="text" id="g-first" maxlength="7" size="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" disabled></div></div>
+                        <div class="tool-field"><label for="g-second">second colour:</label><div class="tool-field__row"><span class="tool-sw" id="g-second-sw" aria-hidden="true"></span><input type="text" id="g-second" maxlength="7" size="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" disabled></div></div>
+                        </div>
+                        <div class="tool-group" id="g-img" hidden>
+                            <input type="file" id="g-img-file" accept="image/*" hidden>
+                            <button type="button" class="tool-btn" id="g-img-btn" disabled>choose image</button>
+                            <div class="tool-field tool-field--range"><label for="g-count">colours to pick:</label><span><input type="number" id="g-count" min="2" max="8" step="1" value="5" disabled></span></div>
+                            <div class="tool-field"><span id="g-order-label">order:</span>
+                                <div class="tool-seg tool-seg--small" id="g-order" role="radiogroup" aria-labelledby="g-order-label" style="--n:3;--i:0">
+                                    <span class="tool-seg__thumb" aria-hidden="true"></span>
+                                    <button type="button" role="radio" aria-checked="true" data-value="dark-light" disabled>dark first</button>
+                                    <button type="button" role="radio" aria-checked="false" data-value="light-dark" disabled>light first</button>
+                                    <button type="button" role="radio" aria-checked="false" data-value="hue" disabled>hue</button>
+                                </div>
+                            </div>
+                            <div class="tool-swatches" id="g-swatches" aria-live="polite"></div>
+                            <p class="tool-hint" id="g-img-hint">click a colour to leave it out</p>
+                        </div>
+                        <div class="tool-grad" id="g-preview" aria-hidden="true"></div>
+                        <div class="tool-field tool-field--range"><label for="g-from">tracks:</label><span><input type="number" id="g-from" min="1" max="500" step="1" disabled aria-label="first track"> to <input type="number" id="g-to" min="1" max="500" step="1" disabled aria-label="last track"></span></div>
+                        <button type="button" class="tool-btn" id="btn-apply" disabled>apply</button>
+                        <p class="tool-msg" id="grad-msg" role="status" aria-live="polite"></p>
+                        <hr>
+                        <button type="button" class="tool-btn tool-btn--danger" id="btn-reset-all" disabled>reset all</button>
+                    </aside>
+                    <div class="tool-stage" id="stage">
+                        <p class="tool-stage__empty" id="stage-empty">click upload or drag a file here to start recolouring</p>
+                        <div class="pv-host" id="pv-host" hidden></div>
+                    </div>
+                </div>
+
+                <p class="tool-keys" id="keys"><span class="tool-keys__text">horizontal scaling: ctrl+mouse-scroll <span aria-hidden="true">|</span> vertical scaling: alt+mouse-scroll <span aria-hidden="true">|</span> select/deselect multiple: shift+click</span></p>
+                <p class="tool-keys tool-keys--small">works with FL Studio 25 and newer projects. projects with a second arrangement aren’t supported.</p>
+            </section>
+            </div>
+        </div>
+    </main>
+    <script type="module" src="js/shell.js"></script>
+    <script type="module" src="js/tools.js"></script>
+</body>
+</html>

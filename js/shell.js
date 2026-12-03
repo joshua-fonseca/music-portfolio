@@ -47,6 +47,7 @@ function headerHTML() {
           <ul class="nav-list">
             <li><a class="nav-link" href="originals.html"${current('originals')}>originals</a></li>
             <li><a class="nav-link" href="remakes.html"${current('remakes')}>remakes</a></li>
+            <li><a class="nav-link" href="tools.html"${current('tools')}>tools</a></li>
             <li><button type="button" class="nav-link" data-theme-toggle data-theme-icon></button></li>
           </ul>
         </div></div>
@@ -58,6 +59,7 @@ function headerHTML() {
         <ul class="menu-list" id="mobile-menu" data-open="false">
           <li><a class="plate" href="originals.html"${current('originals')}><span class="plate__face">originals</span></a></li>
           <li><a class="plate" href="remakes.html"${current('remakes')}><span class="plate__face">remakes</span></a></li>
+          <li><a class="plate" href="tools.html"${current('tools')}><span class="plate__face">tools</span></a></li>
           <li><button type="button" class="plate" data-theme-toggle><span class="plate__face" data-theme-label></span></button></li>
         </ul>
       </nav>
