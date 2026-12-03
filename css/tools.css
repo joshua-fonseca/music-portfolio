@@ -211,9 +211,9 @@
   .tool-app[data-loaded] .tool-work.is-full #keys { position: static; margin: .5rem 0 0; padding: .5rem 0 .6rem; }
 }
 
-/* ---------- phones: desktop only ---------- */
+/* ---------- phones: the introduction stays, the tool itself is swapped for a short note ---------- */
 @media (max-width: 48rem) {
-  .tool-top, .tool-app { display: none; }
+  .tool-app { display: none; }
   .tool-desktop-only-msg { display: block; }
   .tool-desktop-only-msg[hidden] { display: block; }
 }
