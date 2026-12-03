@@ -112,11 +112,15 @@ function gradMessage(text, isError = false) { grad.msg.textContent = text; grad.
 // a sliding switch: one option on at a time, the thumb glides to it
 function seg(el, onChange) {
   const buttons = segButtons(el);
+  let current = buttons.find((b) => b.getAttribute('aria-checked') === 'true').dataset.value;
   const set = (value) => {
+    current = value; delete el.dataset.none;
     buttons.forEach((b, i) => { const on = b.dataset.value === value; b.setAttribute('aria-checked', String(on)); if (on) el.style.setProperty('--i', i); });
   };
   buttons.forEach((b) => b.addEventListener('click', () => { set(b.dataset.value); onChange(b.dataset.value); }));
-  return { set, value: () => buttons.find((b) => b.getAttribute('aria-checked') === 'true').dataset.value };
+  // no option lit (the colours were arranged by hand); value() still remembers the last one chosen
+  const clear = () => { el.dataset.none = ''; buttons.forEach((b) => b.setAttribute('aria-checked', 'false')); };
+  return { set, clear, value: () => current };
 }
 
 // "from image": colours picked out of a picture; clicking one leaves it out
@@ -133,24 +137,73 @@ function currentStops() {
   const a = normaliseHex(grad.first.value), b = normaliseHex(grad.second.value);
   return a && b ? [a, b] : null;
 }
+// Swatches: drag one (or use the arrow keys) to change the order; the small x in its corner leaves it out.
+function readOrder(box) { imageStops = [...box.children].map((el) => el.dataset.hex); orderSwitch.clear(); paintGradient(); }
+function leaveOut(box, sw) {
+  if (imageStops.length <= 2) return gradMessage('a gradient needs at least 2 colours', true);
+  imageStops.splice([...box.children].indexOf(sw), 1); gradMessage(''); paintStops(); paintGradient();
+}
+function wireSwatch(sw, box) {
+  // Moving the swatch in the page makes the browser let go of the pointer, so the drag is followed on
+  // the whole window instead of on the swatch itself.
+  sw.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0 || e.target.closest('.tool-swatch__x')) return;
+    const br = sw.getBoundingClientRect(), id = e.pointerId;
+    const d = { x0: e.clientX, y0: e.clientY, grabX: e.clientX - br.left, grabY: e.clientY - br.top, moved: false };
+    const move = (ev) => {
+      if (ev.pointerId !== id || !sw.isConnected) return; // the swatches may have been repainted mid-drag
+      if (!d.moved) {
+        if (Math.hypot(ev.clientX - d.x0, ev.clientY - d.y0) < 5) return; // not a drag yet
+        d.moved = true; sw.classList.add('is-dragging'); box.classList.add('is-sorting');
+      }
+      const r = box.getBoundingClientRect(), kids = [...box.children];
+      const to = Math.max(0, Math.min(kids.length - 1, Math.floor(((ev.clientX - r.left) / r.width) * kids.length)));
+      const from = kids.indexOf(sw);
+      if (to !== from) box.insertBefore(sw, to > from ? kids[to].nextSibling : kids[to]); // the others slide aside
+      // the swatch follows the pointer freely (up and down too); only the sideways position picks the slot
+      sw.style.transform = `translate(${ev.clientX - r.left - d.grabX - sw.offsetLeft}px, ${ev.clientY - r.top - d.grabY}px)`;
+    };
+    const end = (ev) => {
+      if (ev.pointerId !== id) return;
+      removeEventListener('pointermove', move); removeEventListener('pointerup', end); removeEventListener('pointercancel', end);
+      sw.classList.remove('is-dragging'); box.classList.remove('is-sorting');
+      if (!d.moved || !sw.isConnected) return; // a repaint during the drag already replaced these swatches
+      sw.style.transition = 'transform .15s ease'; sw.style.transform = ''; // glide into its slot
+      setTimeout(() => { sw.style.transition = ''; }, 170);
+      readOrder(box); gradMessage('');
+    };
+    addEventListener('pointermove', move); addEventListener('pointerup', end); addEventListener('pointercancel', end);
+  });
+  sw.addEventListener('keydown', (e) => {
+    if (e.target !== sw || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return;
+    e.preventDefault();
+    const kids = [...box.children], from = kids.indexOf(sw), to = from + (e.key === 'ArrowRight' ? 1 : -1);
+    if (to < 0 || to >= kids.length) return;
+    box.insertBefore(sw, e.key === 'ArrowRight' ? kids[to].nextSibling : kids[to]);
+    sw.focus(); readOrder(box);
+  });
+}
 function paintStops() {
   const box = $('g-swatches'); box.textContent = '';
-  imageStops.forEach((hex, i) => {
-    const b = document.createElement('button');
-    b.type = 'button'; b.className = 'tool-swatch'; b.style.background = hex;
-    b.title = `${hex}. click to leave it out`; b.setAttribute('aria-label', `leave out ${hex}`);
-    b.addEventListener('click', () => {
-      if (imageStops.length <= 2) return gradMessage('a gradient needs at least 2 colours', true);
-      imageStops.splice(i, 1); gradMessage(''); paintStops(); paintGradient();
-    });
-    box.append(b);
-  });
+  for (const hex of imageStops) {
+    const sw = document.createElement('div');
+    sw.className = 'tool-swatch'; sw.style.background = hex; sw.dataset.hex = hex; sw.tabIndex = 0;
+    sw.title = `${hex}. drag to move`;
+    sw.setAttribute('aria-label', `${hex}. left and right arrows move it`);
+    const x = document.createElement('button');
+    x.type = 'button'; x.className = 'tool-swatch__x'; x.textContent = '×'; x.setAttribute('aria-label', `leave out ${hex}`); x.title = 'leave this colour out';
+    x.addEventListener('click', () => leaveOut(box, sw));
+    sw.append(x);
+    wireSwatch(sw, box);
+    box.append(sw);
+  }
   $('g-img-hint').hidden = !imageStops.length;
 }
 function pickFromImage() {
   if (!imagePixels) return;
   const n = Math.max(2, Math.min(8, Math.round(Number(grad.count.value)) || 5));
   imageStops = orderStops(extractPalette(imagePixels, n), orderSwitch.value());
+  orderSwitch.set(orderSwitch.value()); // a fresh pick is sorted again, so show that
   paintStops(); paintGradient();
   gradMessage(imageStops.length < 2 ? 'that image has too few different colours' : '', imageStops.length < 2);
 }

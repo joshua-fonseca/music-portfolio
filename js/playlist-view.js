@@ -157,6 +157,15 @@ export function mountViewer(host, model, opts) {
   }
   const clearSelection = () => { if (selected.size) changeSelection(() => selected.clear()); };
 
+  // ----- box select: drag on the empty grid (or on a clip) to pick every clip the box touches
+  let marquee = null; // { a, b } corners in content coordinates (they stay put when the view scrolls)
+  const marqueeBox = () => ({ x0: Math.min(marquee.a.cx, marquee.b.cx), x1: Math.max(marquee.a.cx, marquee.b.cx), y0: Math.min(marquee.a.cy, marquee.b.cy), y1: Math.max(marquee.a.cy, marquee.b.cy) });
+  const clipsInBox = (m) => items.filter((it) => {
+    if (it.track < 1 || it.track > rows) return false;
+    const cx0 = it.start * ppt, cx1 = cx0 + Math.max(2, it.length * ppt), cy0 = (it.track - 1) * rowH + 1, cy1 = cy0 + rowH - 2;
+    return cx0 < m.x1 && cx1 > m.x0 && cy0 < m.y1 && cy1 > m.y0;
+  });
+
   // ----- DOM
   host.innerHTML = `
     <div class="pv">
@@ -314,6 +323,13 @@ export function mountViewer(host, model, opts) {
       if (x + w < HEAD_W || x > W) continue;
       drawClip(g, it, x, RULER_H + r * rowH - scrollY + 1, w, rowH - 2);
     }
+    if (marquee) { // the box being dragged, with the clips it would pick outlined
+      const m = marqueeBox();
+      for (const it of clipsInBox(m)) outline(g, HEAD_W + it.start * ppt - scrollX, RULER_H + (it.track - 1) * rowH - scrollY + 1, Math.max(2, it.length * ppt), rowH - 2);
+      const bx = HEAD_W + m.x0 - scrollX, by = RULER_H + m.y0 - scrollY;
+      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(bx, by, m.x1 - m.x0, m.y1 - m.y0);
+      g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeRect(bx + .5, by + .5, m.x1 - m.x0 - 1, m.y1 - m.y0 - 1);
+    }
     g.restore();
 
     // ruler
@@ -337,6 +353,13 @@ export function mountViewer(host, model, opts) {
       g.fillStyle = isLight(c) ? '#1d1a1d' : '#ffffff';
       g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
       g.fillText(clipText(g, t?.name || 'Track ' + (r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
+      if (rowH >= 24) { // a small track number in the bottom-right corner (skipped when the rows are squashed)
+        const ta = g.textAlign, tb = g.textBaseline, ga = g.globalAlpha;
+        g.font = '10px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.globalAlpha = 0.7;
+        g.fillText(String(r + 1), HEAD_W - 4 - 6, y + rowH - 1 - 2);
+        g.textAlign = ta; g.textBaseline = tb; g.globalAlpha = ga;
+        g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
+      }
       if (isSel('track', r + 1)) outline(g, 0, y, HEAD_W - 4, rowH - 1, true);
     }
     g.restore();
@@ -461,8 +484,57 @@ export function mountViewer(host, model, opts) {
     redraw();
   }, { passive: false, signal });
 
+  // dragging a box over the grid: nothing happens until the pointer has really moved, so plain clicks still work
+  let boxDragged = false; // a drag ends with a click event that must not change the selection again
+  canvas.addEventListener('pointerdown', (e) => {
+    if (e.button !== 0) return;
+    const r0 = canvas.getBoundingClientRect();
+    if (e.clientX - r0.left < HEAD_W || e.clientY - r0.top < RULER_H) return; // headers and ruler
+    boxDragged = false;
+    const toContent = (ev) => { const r = canvas.getBoundingClientRect(); return { cx: ev.clientX - r.left - HEAD_W + scrollX, cy: ev.clientY - r.top - RULER_H + scrollY }; };
+    const id = e.pointerId, a = toContent(e), additive = e.shiftKey;
+    let moved = false, last = e, scrollRaf = 0;
+    canvas.setPointerCapture(id);
+    // Edge scrolling: with the pointer near (or past) an edge of the grid the view keeps scrolling, faster the
+    // closer to / further past the edge, and the box keeps growing with it.
+    const EDGE = 28, MAX_V = 20;
+    const edgeV = (pos, lo, hi) => (pos < lo + EDGE ? -Math.min(MAX_V, ((lo + EDGE - pos) / EDGE) * MAX_V) : pos > hi - EDGE ? Math.min(MAX_V, ((pos - (hi - EDGE)) / EDGE) * MAX_V) : 0);
+    const tick = () => {
+      scrollRaf = 0;
+      const r = canvas.getBoundingClientRect();
+      const vx = edgeV(last.clientX, r.left + HEAD_W, r.right), vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
+      if (!vx && !vy) return;
+      scrollX += vx; scrollY += vy; clampScroll(); // keep the scroll inside the project before the box is measured
+      marquee = { a, b: toContent(last) }; redraw();
+      scrollRaf = requestAnimationFrame(tick);
+    };
+    const move = (ev) => {
+      if (ev.pointerId !== id) return;
+      if (!moved) {
+        if (Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 4) return;
+        moved = true; canvas.style.cursor = 'crosshair';
+      }
+      last = ev;
+      marquee = { a, b: toContent(ev) }; redraw();
+      if (!scrollRaf) scrollRaf = requestAnimationFrame(tick);
+    };
+    const end = (ev, cancelled) => {
+      if (ev.pointerId !== id) return;
+      canvas.removeEventListener('pointermove', move); canvas.removeEventListener('pointerup', up); canvas.removeEventListener('pointercancel', cancel);
+      canvas.style.cursor = ''; cancelAnimationFrame(scrollRaf); scrollRaf = 0;
+      if (!moved) return;
+      const hits = cancelled ? null : clipsInBox(marqueeBox()).map(entityOf);
+      marquee = null; boxDragged = !cancelled; // a cancelled gesture sends no click, so there is nothing to swallow
+      if (hits) changeSelection(() => { if (!additive) selected.clear(); for (const ent of hits) selected.set(selKey(ent.kind, ent.key), ent); });
+      redraw();
+    };
+    const up = (ev) => end(ev, false), cancel = (ev) => end(ev, true);
+    canvas.addEventListener('pointermove', move); canvas.addEventListener('pointerup', up); canvas.addEventListener('pointercancel', cancel);
+  }, { signal });
+
   // ----- clicking: a track header selects the track, a clip selects its pattern or channel
   canvas.addEventListener('click', (e) => {
+    if (boxDragged) { boxDragged = false; return; }
     const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
     let hit = null;
     if (y >= RULER_H) {

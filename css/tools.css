@@ -107,7 +107,8 @@
 /* sliding switch: a pill with a thumb that glides under the chosen option (--i of --n) */
 .tool-seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); padding: 0; border: 0; border-radius: 999px; }
 .tool-seg::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--ink); border-radius: 999px; pointer-events: none; } /* the outline sits under the thumb, so the fill covers it where it is */
-.tool-seg__thumb { z-index: 1; position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n)); border-radius: 999px; background: var(--purple-light); transform: translateX(calc(var(--i) * 100%)); transition: transform .25s ease; }
+.tool-seg[data-none] .tool-seg__thumb { opacity: 0; } /* nothing lit: the colours were arranged by hand */
+.tool-seg__thumb { z-index: 1; position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n)); border-radius: 999px; background: var(--purple-light); transform: translateX(calc(var(--i) * 100%)); transition: transform .25s ease, opacity .25s ease; }
 .tool-seg button { white-space: nowrap; position: relative; z-index: 2; background: none; border: 0; padding: .3rem .4rem; font: inherit; font-size: .85rem; color: var(--ink); cursor: pointer; border-radius: 999px; transition: color .25s ease; }
 .tool-seg button[aria-checked="true"] { color: var(--on-ink); }
 :root[data-theme="dark"] .tool-seg button[aria-checked="true"] { color: #1d1a1d; } /* the lighter tan thumb needs dark text */
@@ -115,9 +116,15 @@
 .tool-seg:has(button:disabled) { opacity: .6; }
 .tool-seg--small button { font-size: .75rem; padding: .25rem .2rem; }
 @media (prefers-reduced-motion: reduce) { .tool-seg__thumb, .tool-seg button { transition: none; } }
-.tool-swatches { display: flex; gap: .3rem; min-height: 2.1rem; }
-.tool-swatch { flex: 1; min-width: 0; height: 2.1rem; padding: 0; border: 1px solid var(--rule-soft); cursor: pointer; position: relative; }
-.tool-swatch:is(:hover, :focus-visible)::after { content: "×"; position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.2rem; color: #fff; text-shadow: 0 0 3px rgba(0, 0, 0, .7); }
+.tool-swatches { position: relative; display: flex; gap: .3rem; min-height: 2.1rem; }
+.tool-swatch { flex: 1; min-width: 0; height: 2.1rem; border: 1px solid var(--rule-soft); cursor: grab; position: relative; touch-action: none; user-select: none; }
+.tool-swatch.is-dragging { cursor: grabbing; z-index: 3; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); }
+.tool-swatch:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 2px; }
+/* the small x in the top-right corner leaves a colour out; it only shows when the pointer is over the colour */
+.tool-swatch__x { position: absolute; top: 2px; right: 2px; width: 1rem; height: 1rem; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .88); color: #34333e; font: inherit; font-size: .85rem; line-height: 1; cursor: pointer; opacity: 0; transition: opacity .15s; }
+.tool-swatch:is(:hover, :focus-visible, :has(:focus-visible)) .tool-swatch__x { opacity: 1; }
+.tool-swatch__x:hover { background: #fff; }
+.tool-swatches.is-sorting .tool-swatch__x { opacity: 0; } /* hidden while rearranging */
 .tool-hint { font-size: .8rem; font-style: italic; color: var(--purple-light); }
 .tool-hint[hidden] { display: none; }
 .tool-grad { height: .7rem; border: 1px solid var(--rule-soft); background: transparent; }
@@ -202,7 +209,7 @@
 .pv-empty { padding: .75rem; color: #8d8793; font-style: italic; }
 .pv-main { display: flex; flex-direction: column; gap: .4rem; min-width: 0; min-height: 0; }
 .pv-playlist { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) .9rem; grid-template-rows: minmax(0, 1fr); gap: .35rem; }
-.pv-canvas { display: block; width: 100%; height: 100%; min-height: 0; background: #282528; border-radius: .2rem; }
+.pv-canvas { display: block; width: 100%; height: 100%; min-height: 0; background: #282528; border-radius: .2rem; touch-action: none; } /* touch drags box-select instead of scrolling the page */
 .pv-hscroll, .pv-vscroll { position: relative; border-radius: 999px; background: #282528; }
 .pv-hscroll { height: .9rem; margin-left: 0; }
 .pv-hscroll.is-idle .pv-thumb, .pv-vscroll.is-idle .pv-thumb { opacity: .45; }
