@@ -33,6 +33,7 @@
 /* the bar starts under the button's right arrow, so the arrow reads as the first of the row */
 .tool-upload__btn { position: relative; z-index: 1; }
 .tool-upload .btn-more { margin-top: 0; }
+.tool-upload .btn-more__plate { font-size: 1.05rem; }
 .tool-dl { display: none; justify-content: space-between; align-items: flex-end; margin: 1.5rem 0 0; line-height: 1.2; }
 .tool-app[data-loaded] .tool-dl { display: flex; } /* only once a project is open */
 .tool-app[data-loaded] .tool-viewer { margin-top: 0; } /* the link above it touches the viewer */
@@ -74,7 +75,7 @@
 
 /* ---------- conflict banner ---------- */
 .tool-banner {
-  margin: 1.5rem 0 0; padding: 1rem 1.25rem 3rem; position: relative;
+  margin: 1.5rem 0 0; padding: 1rem 1.25rem .8rem; position: relative;
   background: none;
   border: 1px solid var(--purple-light); border-radius: .9rem; color: var(--ink);
 }
@@ -85,8 +86,11 @@
 .tool-banner li { margin: .3rem 0; line-height: 1.7; }
 /* the pattern / sample / automation name sits in a white box */
 .tool-banner__name { background: #fff; color: #34333e; opacity: .72; /* a white wash over the whole chip, so the text is lighter too */ padding: .05rem .45rem; margin: 0 .1rem; border-radius: .3rem; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+/* along the bottom: why it happens on the left, close on the right */
+.tool-banner__foot { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin-top: 1rem; }
+.tool-banner .tool-banner__note { font-size: .75rem; font-style: italic; color: var(--purple-light); }
 .tool-banner__close {
-  position: absolute; right: .75rem; bottom: .6rem; padding: .15rem .8rem;
+  flex: none; margin-right: -.5rem; padding: .15rem .8rem; border-radius: .45rem;
   background: var(--fill); color: var(--on-ink); border: 0; cursor: pointer; font-size: .85rem;
 }
 .tool-banner__close:is(:hover, :focus-visible) { background: var(--card); }
@@ -143,6 +147,7 @@
 .tool-swatches.is-sorting .tool-swatch__x { opacity: 0; } /* hidden while rearranging */
 .tool-hint { font-size: .8rem; font-style: italic; color: var(--purple-light); }
 .tool-hint[hidden] { display: none; }
+.tool-side .tool-toggle__note { margin-top: -.4rem; text-align: center; font-size: .62rem; color: var(--purple-light); } /* sits close under the toggle it explains */
 .tool-grad { height: .7rem; border: 1px solid var(--rule-soft); background: transparent; }
 .tool-msg { min-height: 1.2em; text-align: center; font-size: .8rem; font-style: italic; color: var(--purple-light); }
 .tool-msg.is-error { color: #b3261e; font-style: normal; }

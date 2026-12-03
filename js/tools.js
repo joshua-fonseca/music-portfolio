@@ -283,7 +283,7 @@ function showConflicts(conflicts) {
   const sorted = [...conflicts].sort((a, b) => order[typeOf(a)] - order[typeOf(b)] || a.key - b.key);
   const box = $('banner-text');
   box.textContent = '';
-  const head = document.createElement('p'); head.textContent = 'following conflicts:';
+  const head = document.createElement('p'); head.textContent = 'cannot recolour due to following conflicts:';
   const ul = document.createElement('ul');
   for (const c of sorted) { // names come from the file, so they are set as text, never as HTML
     const li = document.createElement('li');
@@ -292,6 +292,9 @@ function showConflicts(conflicts) {
     ul.append(li);
   }
   box.append(head, ul);
+  // the note at the bottom names whichever kinds are actually in the list
+  const kinds = [...new Set(sorted.map(typeOf))];
+  $('banner-types').textContent = kinds.length < 2 ? kinds[0] : kinds.slice(0, -1).join(', ') + ' or ' + kinds.at(-1);
   $('banner').hidden = false;
   $('banner').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
