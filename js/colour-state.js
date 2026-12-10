@@ -66,6 +66,11 @@ export function createColourState(model) {
     dest.push(s); emit();
   }
 
+  // everything that has a colour or a name: a rename can reach a pattern or channel the file has no entry for
+  const allKeys = (kind) => new Set([...cur[kind].keys(), ...nameCur[kind].keys()]);
+  // a colour goes back only where the file had one to begin with (a rename alone must not add a colour)
+  const hasColour = (e) => cur[e.kind].has(e.key);
+  const colourBack = (e) => ({ field: 'colour', kind: e.kind, key: e.key, value: orig[e.kind].get(e.key) });
   // every change (colour or name) goes through here: [{ field, kind, key, value }]
   function apply(list, group) {
     const done = [];
@@ -82,7 +87,7 @@ export function createColourState(model) {
     get: (kind, k) => hexToRgb(api.getHex(kind, k)),
     originalHex: (kind, k) => orig[kind].get(k) ?? toHex(DEFAULT_COLOUR),
     colourChanged: (kind, k) => cur[kind].get(k) !== orig[kind].get(k),
-    isChanged: (kind, k) => api.colourChanged(kind, k) || nameCur[kind].get(k) !== nameOrig[kind].get(k), // colour or name
+    isChanged: (kind, k) => api.colourChanged(kind, k) || api.nameChanged(kind, k), // colour or name
     getName: (kind, k) => nameCur[kind].get(k) ?? '',
     // one rename is one undo step
     setName(kind, k, name) { apply([{ field: 'name', kind, key: k, value: name }]); },
@@ -96,21 +101,23 @@ export function createColourState(model) {
     redo() { step(future, past, 'to'); },
     undoCount: () => past.length,
     redoCount: () => future.length,
-    // back to the file: colour and name together, as one undo step
+    nameChanged: (kind, k) => (nameCur[kind].get(k) ?? '') !== (nameOrig[kind].get(k) ?? ''),
+    // back to the file, each as one undo step: the colours, the names, or both
+    resetColours(entries) { apply(entries.filter(hasColour).map(colourBack)); },
+    resetNames(entries) { apply(entries.map((e) => ({ field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' }))); },
     reset(entries) {
-      apply(entries.flatMap((e) => [{ field: 'colour', kind: e.kind, key: e.key, value: api.originalHex(e.kind, e.key) },
-        { field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' }]));
+      apply(entries.flatMap((e) => [...(hasColour(e) ? [colourBack(e)] : []), { field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' }]));
     },
     resetAll() {
       const all = [];
-      for (const kind of KINDS) for (const k of cur[kind].keys()) all.push({ kind, key: k });
+      for (const kind of KINDS) for (const k of allKeys(kind)) all.push({ kind, key: k });
       api.reset(all);
     },
 
     // how many items differ from the file
     changeCount() {
       let n = 0;
-      for (const kind of KINDS) for (const k of cur[kind].keys()) if (api.isChanged(kind, k)) n++;
+      for (const kind of KINDS) for (const k of allKeys(kind)) if (api.isChanged(kind, k)) n++;
       return n;
     },
     // only what differs from the file, in the shape applyColours() takes

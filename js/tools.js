@@ -67,7 +67,8 @@ let unsubscribe = null;
 // ----- left controls: picker, selection info, reset buttons
 const picker = createPicker($('cp'), { onChange: (hex) => applyPicked(hex) });
 picker.setEnabled(false);
-const btn = { deselect: $('btn-deselect'), reset: $('btn-reset'), resetAll: $('btn-reset-all') };
+const btn = { deselect: $('btn-deselect'), reset: $('btn-reset'), resetName: $('btn-reset-name'), resetAll: $('btn-reset-all') };
+const showResetSubs = (on) => document.querySelectorAll('.tool-btn-row .tool-btn__sub').forEach((s) => { s.hidden = !on; });
 const toggleAllInTrack = $('btn-alltrack');
 let allInTrack = false; // "recolour all in track": a selected track takes everything placed on it along
 const PLURAL = { track: 'tracks', pattern: 'patterns', sample: 'samples', automation: 'automations' };
@@ -95,7 +96,7 @@ function applyPicked(hex) {
 function setAllInTrack(on) {
   allInTrack = on;
   toggleAllInTrack.setAttribute('aria-pressed', String(on));
-  $('reset-sub').hidden = !on;
+  showResetSubs(on);
   syncButtons();
 }
 toggleAllInTrack.addEventListener('click', () => setAllInTrack(!allInTrack));
@@ -154,7 +155,8 @@ addEventListener('keydown', (e) => {
 function syncButtons() {
   const sel = viewer?.getSelection() || [];
   btn.deselect.disabled = !sel.length;
-  btn.reset.disabled = !targets().some((s) => colours.isChanged(s.kind, s.key));
+  btn.reset.disabled = !targets().some((s) => colours.colourChanged(s.kind, s.key));
+  btn.resetName.disabled = !targets().some((s) => colours.nameChanged(s.kind, s.key));
   btn.resetAll.disabled = !colours.changeCount();
   syncDownload(); syncHistory();
   if (btn.resetAll.disabled) cancelResetAll();
@@ -167,9 +169,10 @@ function syncPickerToSelection() {
 
 btn.deselect.addEventListener('click', () => viewer?.clearSelection());
 btn.reset.addEventListener('click', () => {
-  colours.reset(targets());
+  colours.resetColours(targets());
   syncPickerToSelection();
 });
+btn.resetName.addEventListener('click', () => colours.resetNames(targets()));
 // reset all asks for a second click so a stray click doesn't throw work away
 let resetAllTimer = 0;
 function cancelResetAll() { clearTimeout(resetAllTimer); btn.resetAll.textContent = 'reset all'; delete btn.resetAll.dataset.armed; }
@@ -384,7 +387,7 @@ function resetControls() {
   toggleAllInTrack.disabled = true;
   gradEls.forEach((el) => { el.disabled = true; });
   gradMessage(''); hideBanner();
-  allInTrack = false; toggleAllInTrack.setAttribute('aria-pressed', 'false'); $('reset-sub').hidden = true;
+  allInTrack = false; toggleAllInTrack.setAttribute('aria-pressed', 'false'); showResetSubs(false);
   cancelResetAll();
 }
 

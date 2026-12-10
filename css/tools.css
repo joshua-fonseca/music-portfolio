@@ -60,9 +60,6 @@
 @keyframes proj-scroll { from { transform: translateX(0); } to { transform: translateX(var(--shift, 0)); } }
 .tool-proj.is-none { opacity: .5; } /* nothing uploaded yet */
 .tool-proj.is-none .tool-proj__name { color: inherit; }
-/* the sample project link, under the upload button */
-.tool-upload__sample { margin: .6rem 0 0; }
-.tool-upload__sample .tool-dl__link { font-size: .9rem; }
 .tool-upload__note { margin: .5rem 0 0; font-style: italic; font-size: clamp(.62rem, .52rem + .2vw, .76rem); color: var(--purple-light); }
 .tool-upload__caption { margin: .5rem 0 0 .5rem; font-size: .85rem; font-style: italic; min-height: 1.4em; opacity: 0; transition: opacity 1.6s ease; }
 .tool-upload__caption.is-visible { opacity: 1; }
@@ -170,7 +167,8 @@
 .tool-grad { height: .7rem; border: 1px solid var(--rule-soft); background: transparent; }
 .tool-msg { min-height: 1.2em; text-align: center; font-size: .8rem; font-style: italic; color: var(--purple-light); }
 .tool-msg.is-error { color: #b3261e; font-style: normal; }
-:root[data-theme="dark"] .tool-msg.is-error { color: #ff8a80; }
+[data-theme="dark"] .tool-msg.is-error { color: #ff8a80; }
+.tool-viewer[data-theme="light"] .tool-msg.is-error { color: #b3261e; } /* the viewer can be light on a dark page */
 .tool-app input.is-bad { border-color: #c0392b; }
 .tool-field--range span { display: flex; align-items: center; gap: .5rem; font-style: normal; }
 .tool-field--range input { width: 4.5rem; }
@@ -185,6 +183,9 @@
 [data-theme="dark"] .tool-btn:is(:hover, :focus-visible):not(:disabled) { color: color-mix(in srgb, var(--ink) 55%, #fff); border-color: color-mix(in srgb, var(--ink) 55%, #fff); }
 .tool-viewer[data-theme="light"] .tool-btn:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); border-color: var(--purple-light); }
 .tool-btn:disabled { opacity: .45; cursor: default; }
+/* reset colour | reset name, side by side */
+.tool-btn-row { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; }
+.tool-btn-row .tool-btn { min-width: 0; padding-inline: .4rem; }
 .tool-btn__sub { display: block; font-size: .75rem; opacity: .8; margin-top: .05rem; }
 .tool-btn__sub[hidden] { display: none; }
 .tool-btn:has(.tool-btn__sub:not([hidden])) { padding-block: .3rem; line-height: 1.2; }
@@ -209,6 +210,8 @@
 }
 .tool-stage.is-dragover { border-color: var(--ink); color: var(--ink); }
 .tool-stage p { margin: 0; max-width: 34ch; }
+/* the sample project link, under the empty viewer's hint */
+.tool-stage__sample { margin-top: 1.1rem; font-size: .9rem; font-style: italic; color: var(--ink); }
 .tool-stage[data-state="loaded"] { border-style: solid; }
 
 .tool-keys { margin: .6rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--rule); font-size: clamp(.55rem, 1.1vw, 1.05rem); text-align: center; }

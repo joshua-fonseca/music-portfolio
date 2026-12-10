@@ -129,7 +129,8 @@ export function mountViewer(host, model, opts) {
   const entityKind = (it) => (it.kind === 'pattern' ? 'pattern' : 'channel'); // which colour an item uses
   const colourOf = (it) => state.get(entityKind(it), it.ref);
   // names come from the editing state, so a rename shows straight away; FL's default when there is none
-  const displayName = (kind, key) => state.getName(kind, key) || (kind === 'track' ? 'track ' : kind === 'pattern' ? 'pattern ' : 'channel ') + key;
+  // (spelt as FL does for tracks, so the header, the rename box and the left panel agree)
+  const displayName = (kind, key) => state.getName(kind, key) || (kind === 'track' ? 'Track ' : kind === 'pattern' ? 'pattern ' : 'channel ') + key;
   const nameOf = (it) => displayName(entityKind(it), it.ref);
 
   // list pane entries: only things placed on a track (unplaced ones stay hidden)
@@ -385,7 +386,7 @@ export function mountViewer(host, model, opts) {
       g.fillStyle = rgbCss(c); rightRounded(g, 0, y, HEAD_W - 4, rowH - 1); g.fill();
       g.fillStyle = isLight(c) ? '#1d1a1d' : '#ffffff';
       g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
-      g.fillText(clipText(g, state.getName('track', r + 1) || 'Track ' + (r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
+      g.fillText(clipText(g, displayName('track', r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
       if (rowH >= 24) { // a small track number in the bottom-right corner (skipped when the rows are squashed)
         g.save();
         g.font = '10px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.globalAlpha = 0.7;
@@ -567,7 +568,10 @@ export function mountViewer(host, model, opts) {
     const tick = () => {
       scrollRaf = 0;
       const r = canvas.getBoundingClientRect();
-      const vx = overHeads(r) ? 0 : edgeV(last.clientX, r.left + HEAD_W, r.right), vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
+      // over the headers there is no sideways scrolling; and a drag that started on them never scrolls left
+      // (its box starts at the playlist's left edge as it was, so it must not reach clips scrolled out of view)
+      const vxRaw = overHeads(r) ? 0 : edgeV(last.clientX, r.left + HEAD_W, r.right);
+      const vx = onTracks ? Math.max(0, vxRaw) : vxRaw, vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
       if (!vx && !vy) return;
       scrollX += vx; scrollY += vy; clampScroll(); // keep the scroll inside the project before the box is measured
       update(r);
@@ -661,10 +665,14 @@ export function mountViewer(host, model, opts) {
     closeRename();
     state.setName(kind, key, renameInput.value.trim());
   }, { signal });
-  renameInput.addEventListener('keydown', (e) => {
+  // escape anywhere in the box (the field or the tick) closes it, and goes no further (it would clear the selection)
+  renamer.addEventListener('keydown', (e) => {
     if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRename(); }
   }, { signal });
   addEventListener('pointerdown', (e) => { if (renaming && !renamer.contains(e.target)) closeRename(); }, { capture: true, signal });
+  // the box belongs to the spot it was opened on: once the view moves under it, it closes
+  pv.addEventListener('wheel', () => { if (renaming) closeRename(); }, { capture: true, passive: true, signal });
+  listEl.addEventListener('scroll', () => { if (renaming) closeRename(); }, { signal });
   canvas.addEventListener('contextmenu', (e) => {
     e.preventDefault(); // FL-style: right-click belongs to the viewer, not the browser menu
     const hit = hitAt(e.clientX, e.clientY);

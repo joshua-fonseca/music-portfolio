@@ -61,7 +61,6 @@
                     </div>
                     <p class="tool-upload__pct" id="pct">0%</p>
                 </div>
-                <p class="tool-upload__sample"><button type="button" class="tool-dl__link" id="sample-btn">&gt;&gt;&gt; or see what it looks like first</button></p>
                 <p class="tool-upload__note"><span aria-hidden="true">* </span>your files stay on your device. all processing happens in your browser</p>
                 <p class="tool-upload__caption" id="caption" aria-live="polite"></p>
 
@@ -93,7 +92,7 @@
                         <hr>
                         <div id="cp" class="tool-side__picker"></div>
                         <button type="button" class="tool-btn" id="btn-deselect" disabled>deselect current selection</button>
-                        <button type="button" class="tool-btn" id="btn-reset" disabled><span>reset to original</span><span class="tool-btn__sub" id="reset-sub" hidden>(all in track)</span></button>
+                        <div class="tool-btn-row"><button type="button" class="tool-btn" id="btn-reset" disabled><span>reset colour</span><span class="tool-btn__sub" hidden>(all in track)</span></button><button type="button" class="tool-btn" id="btn-reset-name" disabled><span>reset name</span><span class="tool-btn__sub" hidden>(all in track)</span></button></div>
                         <hr>
                         <h2 class="tool-side__h">gradient builder</h2>
                         <div class="tool-seg" id="g-mode" role="radiogroup" aria-label="where the gradient colours come from" style="--n:2;--i:0">
@@ -129,7 +128,7 @@
                     </aside>
                     <div class="tool-resize" id="side-resize" role="separator" aria-orientation="vertical" aria-label="resize the colour controls (drag, or use the left and right arrow keys)" tabindex="0"></div>
                     <div class="tool-stage" id="stage">
-                        <p class="tool-stage__empty" id="stage-empty">click upload or drag a file here to start recolouring</p>
+                        <div class="tool-stage__empty" id="stage-empty"><p>click upload or drag a file here to start recolouring</p><button type="button" class="tool-dl__link tool-stage__sample" id="sample-btn">&gt;&gt;&gt; or see what it looks like first</button></div>
                         <div class="pv-host" id="pv-host" hidden></div>
                     </div>
                 </div>
