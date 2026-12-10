@@ -340,7 +340,7 @@ export function mountViewer(host, model, opts) {
       if (x + w < HEAD_W || x > W) continue;
       drawClip(g, it, x, RULER_H + r * rowH - scrollY + 1, w, rowH - 2);
     }
-    if (marquee && !marquee.tracks) { // the box being dragged, with the clips it would pick outlined
+    if (marquee?.clips) { // the box being dragged, with the clips it would pick outlined
       const m = marqueeBox();
       for (const it of clipsInBox(m)) { const c = clipRect(it); outline(g, HEAD_W + c.x - scrollX, RULER_H + c.y - scrollY, c.w, c.h); }
       const bx = HEAD_W + m.x0 - scrollX, by = RULER_H + m.y0 - scrollY;
@@ -383,7 +383,7 @@ export function mountViewer(host, model, opts) {
       const left = marquee.tracks ? 0 : Math.max(0, Math.min(marquee.px, HEAD_W - 4)); // from the playlist, only as far as the pointer reaches
       for (const n of tracksInBox(m)) outline(g, 0, RULER_H + (n - 1) * rowH - scrollY, HEAD_W - 4, rowH - 1, true);
       const by = RULER_H + m.y0 - scrollY;
-      const bw = (marquee.tracks ? HEAD_W - 4 : HEAD_W) - left;
+      const bw = (marquee.clips ? HEAD_W : HEAD_W - 4) - left; // joins the box in the playlist when there is one
       g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(left, by, bw, m.y1 - m.y0);
       g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeRect(left + .5, by + .5, bw - 1, m.y1 - m.y0 - 1);
     }
@@ -510,7 +510,7 @@ export function mountViewer(host, model, opts) {
   }, { passive: false, signal });
 
   // dragging a box over the grid picks clips, and tracks too if it is pulled onto their headers; a drag that
-  // starts on the headers picks tracks only. Nothing happens until the pointer has really moved, so plain clicks still work
+  // starts on the headers picks tracks, and clips too if it is pulled into the playlist. Nothing happens until the pointer has really moved, so plain clicks still work
   let boxDragged = false; // a drag ends with a click event that must not change the selection again
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0) return;
@@ -520,15 +520,19 @@ export function mountViewer(host, model, opts) {
     const onTracks = e.clientX - r0.left < HEAD_W;
     const id = e.pointerId, additive = e.shiftKey, ac = new AbortController();
     const toContent = (ev, r = canvas.getBoundingClientRect()) => ({ cx: ev.clientX - r.left - HEAD_W + scrollX, cy: ev.clientY - r.top - RULER_H + scrollY });
-    const start = toContent(e, r0), anchorTick = start.cx / ppt, anchorRow = start.cy / rowH; // survives zooming mid-drag
+    const start = toContent(e, r0);
+    if (onTracks) start.cx = scrollX; // from the headers, clips are picked from the playlist's left edge onwards
+    const anchorTick = start.cx / ppt, anchorRow = start.cy / rowH; // survives zooming mid-drag
     let moved = false, last = e, scrollRaf = 0;
     canvas.setPointerCapture(id);
     const overHeads = (r) => last.clientX - r.left < HEAD_W;
     const update = (r = canvas.getBoundingClientRect()) => {
-      const b = toContent(last, r), heads = onTracks || overHeads(r);
+      // Tracks are picked while the box reaches the headers, clips while it reaches the playlist; either way
+      // round works (start on the headers and pull into the playlist, or the other way).
+      const b = toContent(last, r), over = overHeads(r), heads = onTracks || over, clips = !onTracks || !over;
       // over the headers the box stops at the playlist's left edge: it must not pick clips scrolled out of sight
-      if (heads && !onTracks) b.cx = scrollX;
-      marquee = { a: { cx: anchorTick * ppt, cy: anchorRow * rowH }, b, tracks: onTracks, heads, px: last.clientX - r.left };
+      if (over) b.cx = scrollX;
+      marquee = { a: { cx: anchorTick * ppt, cy: anchorRow * rowH }, b, tracks: onTracks, heads, clips, px: last.clientX - r.left };
       redraw();
     };
     // Edge scrolling: with the pointer near (or past) an edge of the grid the view keeps scrolling, faster the
@@ -538,7 +542,7 @@ export function mountViewer(host, model, opts) {
     const tick = () => {
       scrollRaf = 0;
       const r = canvas.getBoundingClientRect();
-      const vx = onTracks || overHeads(r) ? 0 : edgeV(last.clientX, r.left + HEAD_W, r.right), vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
+      const vx = overHeads(r) ? 0 : edgeV(last.clientX, r.left + HEAD_W, r.right), vy = edgeV(last.clientY, r.top + RULER_H, r.bottom);
       if (!vx && !vy) return;
       scrollX += vx; scrollY += vy; clampScroll(); // keep the scroll inside the project before the box is measured
       update(r);
@@ -557,7 +561,7 @@ export function mountViewer(host, model, opts) {
       let hits = null;
       if (!cancelled) { // tracks first, so the picker shows the colour of a clip when there are both
         const m = marqueeBox();
-        hits = [...(marquee.heads ? tracksInBox(m).map(trackEntity) : []), ...(marquee.tracks ? [] : clipsInBox(m).map(entityOf))];
+        hits = [...(marquee.heads ? tracksInBox(m).map(trackEntity) : []), ...(marquee.clips ? clipsInBox(m).map(entityOf) : [])];
       }
       marquee = null; boxDragged = !cancelled; // a cancelled gesture sends no click, so there is nothing to swallow
       if (hits) changeSelection(() => { if (!additive) selected.clear(); for (const ent of hits) selected.set(selKey(ent.kind, ent.key), ent); });
