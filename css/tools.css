@@ -382,7 +382,6 @@
 .thumb-dl-msg { margin: .4rem 0 0; text-align: right; } /* a download problem, just under the download links */
 .thumb-slider { gap: .7rem; }
 .thumb-slider__val { flex: none; min-width: 5ch; text-align: right; font-size: .85rem; color: var(--ink); }
-.thumb-keys { font-size: .85rem; color: var(--purple-light); }
 .tool-work.is-full .thumb-keys { margin: .5rem 0 0; padding: .5rem 0 .6rem; }
 /* the stage: the thumbnail, with the viewer's light / dark and full screen buttons in a narrow column on its right.
    No dashed drop-zone look, except while a picture is dragged over it. A size container, so the frame can fit it */
@@ -410,3 +409,4 @@
 .thumb-slot { position: absolute; display: grid; place-items: center; padding: 0; background: color-mix(in srgb, var(--purple-light) 12%, transparent); border: 2px dashed var(--purple-light); border-radius: .2rem; color: var(--purple-light); font: inherit; font-size: .85rem; font-style: italic; cursor: pointer; }
 .thumb-slot:is(:hover, :focus-visible) { border-color: var(--ink); color: var(--ink); outline: none; }
 .thumb-sel[hidden], .thumb-slot[hidden] { display: none; }
+.thumb-drop-tip { margin-left: .6rem; font-size: .85rem; font-style: italic; color: var(--purple-light); }

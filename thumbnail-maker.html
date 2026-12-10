@@ -32,7 +32,7 @@
             <p class="tool-desktop-only-msg" hidden>sorry, this feature is available only on PC</p>
 
             <section class="tool-app thumb-app" id="tool" aria-label="thumbnail maker">
-                <button type="button" class="tool-dl__link" id="bg-btn">&gt; upload background</button>
+                <button type="button" class="tool-dl__link" id="bg-btn">&gt; upload background</button> <span class="thumb-drop-tip">or drop an image on the preview</span>
                 <input type="file" id="bg-file" accept="image/*" hidden>
                 <p class="tool-upload__note"><span aria-hidden="true">* </span>your images stay on your device. all processing happens in your browser</p>
 
@@ -80,7 +80,10 @@
                     </div>
                 </div>
 
-                <p class="tool-keys thumb-keys">drag the icon to move it <span class="tool-keys__sep" aria-hidden="true">|</span> drag its edges to resize <span class="tool-keys__sep" aria-hidden="true">|</span> shift + drag an edge: that side only <span class="tool-keys__sep" aria-hidden="true">|</span> arrow keys nudge it (shift for bigger steps) <span class="tool-keys__sep" aria-hidden="true">|</span> drop an image on the preview to set the background</p>
+                <p class="tool-keys thumb-keys">
+                    <svg class="tool-keys__defs" aria-hidden="true"><symbol id="k-click" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8H5M12 10h7"/><path d="M11 3.2C7.8 3.6 6 6 6 9h5z" fill="currentColor"/></symbol></svg>
+                    <span class="tool-keys__text"><span class="tool-key" title="resize the icon: drag an edge or corner"><span>resize icon:</span><span class="tool-key__combo" aria-hidden="true"><svg aria-hidden="true"><use href="#k-click"/></svg></span><span class="sr-only">drag an edge or corner of the icon</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="resize one side of the icon: shift + drag an edge"><span>resize one side:</span><span class="tool-key__combo" aria-hidden="true"><kbd>shift</kbd>+<svg aria-hidden="true"><use href="#k-click"/></svg></span><span class="sr-only">shift + drag an edge of the icon</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="nudge the icon: arrow keys (click the preview first)"><span>nudge icon:</span><span class="tool-key__combo" aria-hidden="true"><kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span><span class="sr-only">arrow keys</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="nudge the icon further: shift + arrow keys"><span>nudge further:</span><span class="tool-key__combo" aria-hidden="true"><kbd>shift</kbd>+<kbd>←</kbd><kbd>↑</kbd><kbd>↓</kbd><kbd>→</kbd></span><span class="sr-only">shift + arrow keys</span></span></span>
+                </p>
                 </div>
             </section>
             </div>

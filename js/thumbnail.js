@@ -154,7 +154,7 @@ function iconControls() {
   const on = !!state.icon;
   $('icon-remove').disabled = !on;
   $('icon-reset').disabled = !on || !state.iconBox;
-  $('icon-hint').textContent = on ? 'drag it to move it. drag its edges to resize (shift: one side only)' : 'optional. sits beside the red text';
+  $('icon-hint').hidden = on; // 'optional. sits beside the red text': only while there is no icon
   canvas.style.cursor = '';
 }
 // back to its own spot beside the red text
