@@ -49,7 +49,7 @@
 .tool-dl { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: end; margin: 1.5rem 0 0; line-height: 1.2; }
 .tool-dl__end { justify-self: end; display: flex; align-items: flex-end; gap: 1rem; }
 .tool-app:not([data-loaded]) #download-btn { visibility: hidden; } /* undo | redo stay, greyed out; the download link waits for a project */
-.tool-dl + .tool-viewer { margin-top: 0; } /* the links above it touch the viewer */
+.tool-dl ~ .tool-viewer { margin-top: 0; } /* the links above it touch the viewer (a hidden download message may sit between them) */
 .tool-dl__link { background: none; border: 0; padding: 0; padding-bottom: .15rem; font: inherit; font-size: .95rem; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .tool-dl__link:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); }
 .tool-dl__link:disabled { opacity: .45; text-decoration: none; cursor: default; }
