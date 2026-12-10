@@ -417,8 +417,8 @@ button.btn-more { background: none; border: 0; padding: 0; font: inherit; cursor
 }
 .carousel__toggle:is(:hover, :focus-visible) { background: var(--fill); color: var(--on-ink); }
 .songcard--fav .songcard__art { aspect-ratio: 1; }
-a.songcard--fav { transition: filter .15s; }
-a.songcard--fav:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
+.songcard__link { display: block; cursor: pointer; transition: filter .15s; } /* only the cover opens the song */
+.songcard__link:focus-visible { outline: 3px solid var(--ink); outline-offset: 4px; }
 .songcard--fav img { -webkit-user-drag: none; }
 
 /* ---------- originals ---------- */

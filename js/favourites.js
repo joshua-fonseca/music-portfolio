@@ -37,17 +37,19 @@ async function fillFromYouTube(song) {
 function buildCard(song) {
   const id = youtubeId(song.youtube_link);
   const link = id !== null;
-  const card = el(link ? 'a' : 'div', 'songcard songcard--fav');
+  const card = el('div', 'songcard songcard--fav');
+  // only the album cover is the link to the song; the title and artist below it are plain text
+  const art = el(link ? 'a' : 'span', 'songcard__art');
   if (link) {
-    card.href = song.youtube_link;
-    card.target = '_blank';
-    card.rel = 'noopener noreferrer';
-    card.draggable = false;
-    card.setAttribute('aria-label', `${song.song_name}${song.artist ? ` by ${song.artist}` : ''} (on YouTube, opens in a new tab)`);
+    art.href = song.youtube_link;
+    art.target = '_blank';
+    art.rel = 'noopener noreferrer';
+    art.draggable = false;
+    art.classList.add('songcard__link');
+    art.setAttribute('aria-label', `${song.song_name}${song.artist ? ` by ${song.artist}` : ''} (on YouTube, opens in a new tab)`);
   }
 
   // album_art (a file in assets/images/) wins; else the YouTube thumbnail; else a placeholder
-  const art = el('span', 'songcard__art');
   const placeholder = () => el('span', 'songcard__placeholder');
   const artSrc = song.album_art ? `assets/images/${song.album_art}` : link ? thumbUrl(id) : null;
   if (artSrc) {
@@ -219,7 +221,7 @@ function initCarousel(root, songs) {
   // opening a card (click, or Enter from the keyboard) resumes the drift, so it
   // is moving again when you come back from YouTube; Tab to a card to pause
   viewport.addEventListener('click', (e) => {
-    if (e.target.closest('a.songcard')) focused = false;
+    if (e.target.closest('a.songcard__link')) focused = false;
   });
   viewport.addEventListener('dragstart', (e) => e.preventDefault());
 
