@@ -36,16 +36,13 @@
 .tool-upload__btn { position: relative; z-index: 1; }
 .tool-upload .btn-more { margin-top: 0; }
 .tool-upload .btn-more__plate { font-size: 1.05rem; }
-/* three columns: undo / redo on the left, the project name centred on the page, download (and in full screen the
-   latest message) on the right */
+/* three columns: undo / redo on the left, the project name centred on the page, download on the right */
 .tool-dl { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: end; margin: 1.5rem 0 0; line-height: 1.2; }
 .tool-dl__end { justify-self: end; display: flex; align-items: flex-end; gap: 1rem; }
 .tool-app:not([data-loaded]) #download-btn { visibility: hidden; } /* undo | redo stay, greyed out; the download link waits for a project */
 .tool-dl + .tool-viewer { margin-top: 0; } /* the links above it touch the viewer */
 .tool-dl__link { background: none; border: 0; padding: 0; padding-bottom: .15rem; font: inherit; font-size: .95rem; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .tool-dl__link:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); }
-.tool-dl__msg { display: none; font-size: .8rem; font-style: italic; color: var(--purple-light); } /* upload / save messages, shown in full screen */
-.tool-dl__msg.is-error { color: var(--error); font-style: normal; }
 .tool-dl__link:disabled { opacity: .45; text-decoration: none; cursor: default; }
 /* undo | redo, top left of the viewer: light purple until there is something to take back or put on again */
 .tool-hist { --faded: color-mix(in srgb, var(--purple-light) 55%, var(--bg)); font-size: .95rem; color: var(--faded); }
@@ -99,7 +96,7 @@
 .tool-banner { scroll-margin: 1rem 0 5rem; } /* when scrolled into view, stay clear of the pinned shortcut bar */
 .tool-banner p { margin: 0; }
 .tool-banner ul { margin: .6rem 0 0; padding: 0; list-style: none; }
-.tool-banner li { margin: .3rem 0; line-height: 1.7; }
+.tool-banner li { margin: .3rem 0; line-height: 1.7; font-size: .85rem; } /* the same size as the upload caption, like "loaded a sample project" */
 /* the pattern / sample / automation name sits in a white box */
 .tool-banner__name { background: #fff; color: #34333e; opacity: .72; /* a white wash over the whole chip, so the text is lighter too */ padding: .05rem .45rem; margin: 0 .1rem; border-radius: .3rem; box-decoration-break: clone; -webkit-box-decoration-break: clone; }
 /* along the bottom: why it happens on the left, close on the right */
@@ -137,6 +134,10 @@
 .tool-field__row { display: flex; align-items: center; gap: .5rem; font-style: normal; }
 .tool-field__row input { flex: 1; min-width: 0; width: 6rem; letter-spacing: .05em; }
 .tool-field__row input::placeholder { color: var(--purple-light); opacity: .45; }
+/* "paste from colour picker" under each gradient colour */
+.tool-paste { align-self: flex-start; background: none; border: 0; padding: 0; font: inherit; font-size: .65rem; font-style: italic; color: var(--purple-light); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
+.tool-paste:is(:hover, :focus-visible):not(:disabled) { color: var(--ink); }
+.tool-paste:disabled { opacity: .45; text-decoration: none; cursor: default; }
 .tool-sw { width: 1.9rem; height: 1.9rem; flex: none; border: 1px solid var(--rule-soft); background: transparent; }
 .tool-group { display: flex; flex-direction: column; gap: .6rem; }
 .tool-group[hidden] { display: none; }
@@ -228,9 +229,15 @@
 @media (min-width: 48.01rem) {
   html:has(.tool-work.is-full) { overflow: hidden; }
   .tool-work.is-full { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; padding: .6rem .8rem 0; background: var(--bg); }
-  .tool-work.is-full .tool-banner { flex: none; max-height: 30vh; overflow-y: auto; margin: 0 0 .6rem; }
+  /* smaller text, and only the list scrolls: the note and close stay in view at the bottom */
+  .tool-work.is-full .tool-banner:not([hidden]) { flex: none; max-height: 30vh; display: flex; flex-direction: column; margin: 0 0 .6rem; padding: .6rem 1rem .5rem; font-size: .8rem; }
+  .tool-work.is-full .tool-banner__text { min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; scrollbar-color: var(--purple-light) transparent; }
+  .tool-work.is-full .tool-banner ul { margin-top: .3rem; }
+  .tool-work.is-full .tool-banner li { margin: .15rem 0; line-height: 1.5; font-size: .8rem; }
+  .tool-work.is-full .tool-banner__foot { flex: none; margin-top: .5rem; }
+  .tool-work.is-full .tool-banner__note { font-size: .7rem; }
+  .tool-work.is-full .tool-banner__close { font-size: .75rem; }
   .tool-work.is-full .tool-dl { margin: 0; }
-  .tool-work.is-full .tool-dl__msg { display: block; padding-bottom: .15rem; }
   .tool-work.is-full .tool-viewer { --tool-h: 100%; flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   .tool-work.is-full :is(.tool-stage, .pv-host, .pv) { height: 100%; min-height: 0; }
   .tool-app[data-loaded] .tool-work.is-full #keys { position: static; margin: .5rem 0 0; padding: .5rem 0 .6rem; }

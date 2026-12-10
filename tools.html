@@ -69,7 +69,7 @@
                 <div class="tool-banner" id="banner" role="alert" hidden>
                     <div class="tool-banner__text" id="banner-text"></div>
                     <div class="tool-banner__foot">
-                        <p class="tool-banner__note">this is because one <span id="banner-types">sample</span> can only take on one colour, and you’re trying to change the colour twice at once</p>
+                        <p class="tool-banner__note">this is because one <span id="banner-types">sample</span> can only take on one colour, and you’re trying to change the colour multiple times at once</p>
                         <button type="button" class="tool-banner__close" id="banner-close">close</button>
                     </div>
                 </div>
@@ -78,7 +78,6 @@
                         <span class="tool-hist"><span aria-hidden="true">[</span> <button type="button" class="tool-dl__link" id="undo-btn" disabled title="undo (ctrl+z)">undo</button> <span aria-hidden="true">|</span> <button type="button" class="tool-dl__link" id="redo-btn" disabled title="redo (ctrl+shift+z)">redo</button> <span aria-hidden="true">]</span></span>
                         <span class="tool-proj is-none"><span class="tool-proj__clip"><span class="tool-proj__track"><span class="tool-proj__item">project name: <span class="tool-proj__name" id="proj-name">n/a</span></span></span></span></span>
                         <span class="tool-dl__end">
-                            <span class="tool-dl__msg" id="full-msg" aria-hidden="true"></span>
                             <button type="button" class="tool-dl__link" id="download-btn" disabled title="change a colour first">>>> download new .flp</button>
                         </span>
                 </div>
@@ -101,8 +100,8 @@
                             <button type="button" role="radio" aria-checked="false" data-value="image" disabled>from image</button>
                         </div>
                         <div class="tool-group" id="g-two">
-                        <div class="tool-field"><label for="g-first">first colour:</label><div class="tool-field__row"><span class="tool-sw" id="g-first-sw" aria-hidden="true"></span><input type="text" id="g-first" maxlength="7" size="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" disabled></div></div>
-                        <div class="tool-field"><label for="g-second">second colour:</label><div class="tool-field__row"><span class="tool-sw" id="g-second-sw" aria-hidden="true"></span><input type="text" id="g-second" maxlength="7" size="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" disabled></div></div>
+                        <div class="tool-field"><label for="g-first">first colour:</label><div class="tool-field__row"><span class="tool-sw" id="g-first-sw" aria-hidden="true"></span><input type="text" id="g-first" maxlength="7" size="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" disabled></div><button type="button" class="tool-paste" id="g-first-paste" aria-label="paste from colour picker into first colour" disabled>paste from colour picker</button></div>
+                        <div class="tool-field"><label for="g-second">second colour:</label><div class="tool-field__row"><span class="tool-sw" id="g-second-sw" aria-hidden="true"></span><input type="text" id="g-second" maxlength="7" size="7" spellcheck="false" autocomplete="off" placeholder="#rrggbb" disabled></div><button type="button" class="tool-paste" id="g-second-paste" aria-label="paste from colour picker into second colour" disabled>paste from colour picker</button></div>
                         </div>
                         <div class="tool-group" id="g-img" hidden>
                             <input type="file" id="g-img-file" accept="image/*" hidden>

@@ -192,7 +192,7 @@ btn.resetAll.addEventListener('click', () => {
 const grad = { first: $('g-first'), second: $('g-second'), from: $('g-from'), to: $('g-to'), apply: $('btn-apply'), msg: $('grad-msg'),
   mode: $('g-mode'), order: $('g-order'), imgBtn: $('g-img-btn'), imgFile: $('g-img-file'), count: $('g-count') };
 const segButtons = (seg) => [...seg.querySelectorAll('button')];
-const gradEls = [grad.first, grad.second, grad.from, grad.to, grad.apply, grad.imgBtn, grad.count, ...segButtons(grad.mode), ...segButtons(grad.order)];
+const gradEls = [grad.first, grad.second, $('g-first-paste'), $('g-second-paste'), grad.from, grad.to, grad.apply, grad.imgBtn, grad.count, ...segButtons(grad.mode), ...segButtons(grad.order)];
 function gradMessage(text, isError = false) { grad.msg.textContent = text; grad.msg.classList.toggle('is-error', isError); }
 
 // a sliding switch: one option on at a time, the thumb glides to it
@@ -330,6 +330,8 @@ function paintGradient() {
   grad.second.classList.toggle('is-bad', !!grad.second.value && !b);
 }
 [grad.first, grad.second].forEach((el) => el.addEventListener('input', paintGradient));
+// the small link under each box copies in whatever the colour picker is showing
+[grad.first, grad.second].forEach((el) => $(el.id + '-paste').addEventListener('click', () => { el.value = picker.getColour(); paintGradient(); }));
 
 // the banner listing things that sit on several of the tracks being recoloured
 const typeOf = (c) => (c.kind === 'pattern' ? 'pattern' : project.model.channels.get(c.key)?.type === 5 ? 'automation' : 'sample');
@@ -424,7 +426,6 @@ function setCaption(text, isError = false) {
   c.classList.remove('is-visible'); // restart the fade-in each time
   c.textContent = text;
   c.classList.toggle('is-error', isError);
-  const full = $('full-msg'); full.textContent = text; full.classList.toggle('is-error', isError); // the same message, for full screen
   if (text) { void c.offsetWidth; c.classList.add('is-visible'); }
 }
 
