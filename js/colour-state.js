@@ -1,4 +1,4 @@
-// The colours the user is editing, kept apart from the parsed file. Everything that shows or
+// The colours (and names) the user is editing, kept apart from the parsed file. Everything that shows or
 // changes colours (viewer, picker, buttons) goes through this; the .flp is only written to at
 // download time, using changes().
 //
@@ -30,6 +30,14 @@ export function createColourState(model) {
   model.tracks.forEach((t, i) => put('track', i + 1, t.colour));
   for (const p of model.patterns.values()) put('pattern', p.index, p.colour);
   for (const c of model.channels.values()) put('channel', c.index, c.colour);
+  // names are kept the same way: as in the file, and as edited ('' = no name of its own, FL shows its default)
+  const nameOrig = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
+  const nameCur = Object.fromEntries(KINDS.map((k) => [k, new Map()]));
+  const putName = (kind, key, n) => { nameOrig[kind].set(key, n || ''); nameCur[kind].set(key, n || ''); };
+  model.tracks.forEach((t, i) => putName('track', i + 1, t.name));
+  for (const p of model.patterns.values()) putName('pattern', p.index, p.name);
+  for (const c of model.channels.values()) putName('channel', c.index, c.name);
+  const store = (field) => (field === 'name' ? nameCur : cur);
 
   const listeners = new Set();
   const emit = () => listeners.forEach((f) => f());
@@ -37,13 +45,13 @@ export function createColourState(model) {
 
   // ----- history: each step remembers what it changed, so it can be taken back and put on again
   const MAX_STEPS = 5;
-  const past = [], future = []; // steps: { group, changes: Map "kind:key" -> { kind, key, from, to } }
+  const past = [], future = []; // steps: { group, changes: Map "field|kind:key" -> { field, kind, key, from, to } }
   function record(done, group) {
     const top = past[past.length - 1];
     const merge = group != null && top?.group === group;
     const changes = merge ? top.changes : new Map();
     for (const c of done) {
-      const id = key(c.kind, c.key), from = changes.has(id) ? changes.get(id).from : c.from; // the first value, even if there was none
+      const id = c.field + '|' + key(c.kind, c.key), from = changes.has(id) ? changes.get(id).from : c.from; // the first value, even if there was none
       if (from === c.to) changes.delete(id); else changes.set(id, { ...c, from });
     }
     if (!merge) past.push({ group, changes });
@@ -54,34 +62,45 @@ export function createColourState(model) {
   function step(source, dest, side) {
     const s = source.pop(); if (!s) return;
     s.group = null; // later changes never join a step that has been moved
-    for (const c of s.changes.values()) cur[c.kind].set(c.key, c[side]);
+    for (const c of s.changes.values()) store(c.field)[c.kind].set(c.key, c[side]);
     dest.push(s); emit();
+  }
+
+  // every change (colour or name) goes through here: [{ field, kind, key, value }]
+  function apply(list, group) {
+    const done = [];
+    for (const e of list) {
+      const m = store(e.field)[e.kind], from = m.get(e.key);
+      if (from === e.value) continue;
+      m.set(e.key, e.value); done.push({ field: e.field, kind: e.kind, key: e.key, from, to: e.value });
+    }
+    if (done.length) { record(done, group); emit(); }
   }
 
   const api = {
     getHex: (kind, k) => cur[kind].get(k) ?? toHex(DEFAULT_COLOUR),
     get: (kind, k) => hexToRgb(api.getHex(kind, k)),
     originalHex: (kind, k) => orig[kind].get(k) ?? toHex(DEFAULT_COLOUR),
-    isChanged: (kind, k) => cur[kind].get(k) !== orig[kind].get(k),
+    colourChanged: (kind, k) => cur[kind].get(k) !== orig[kind].get(k),
+    isChanged: (kind, k) => api.colourChanged(kind, k) || nameCur[kind].get(k) !== nameOrig[kind].get(k), // colour or name
+    getName: (kind, k) => nameCur[kind].get(k) ?? '',
+    // one rename is one undo step
+    setName(kind, k, name) { apply([{ field: 'name', kind, key: k, value: name }]); },
 
     // entries: [{kind, key}]. One notification for the whole batch.
     // Changes that share a `group` (one drag in the colour picker, say) count as a single undo step.
     setMany(entries, hex, group) { api.setEach(entries.map((e) => ({ kind: e.kind, key: e.key, hex })), group); },
     // colours can differ per entry: [{kind, key, hex}] (the gradient builder uses this)
-    setEach(list, group) {
-      const done = [];
-      for (const e of list) {
-        const from = cur[e.kind].get(e.key);
-        if (from === e.hex) continue;
-        cur[e.kind].set(e.key, e.hex); done.push({ kind: e.kind, key: e.key, from, to: e.hex });
-      }
-      if (done.length) { record(done, group); emit(); }
-    },
+    setEach(list, group) { apply(list.map((e) => ({ field: 'colour', kind: e.kind, key: e.key, value: e.hex })), group); },
     undo() { step(past, future, 'from'); },
     redo() { step(future, past, 'to'); },
     undoCount: () => past.length,
     redoCount: () => future.length,
-    reset(entries) { api.setEach(entries.map((e) => ({ ...e, hex: api.originalHex(e.kind, e.key) }))); },
+    // back to the file: colour and name together, as one undo step
+    reset(entries) {
+      apply(entries.flatMap((e) => [{ field: 'colour', kind: e.kind, key: e.key, value: api.originalHex(e.kind, e.key) },
+        { field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' }]));
+    },
     resetAll() {
       const all = [];
       for (const kind of KINDS) for (const k of cur[kind].keys()) all.push({ kind, key: k });
@@ -91,7 +110,7 @@ export function createColourState(model) {
     // how many items differ from the file
     changeCount() {
       let n = 0;
-      for (const kind of KINDS) for (const [k, v] of cur[kind]) if (v !== orig[kind].get(k)) n++;
+      for (const kind of KINDS) for (const k of cur[kind].keys()) if (api.isChanged(kind, k)) n++;
       return n;
     },
     // only what differs from the file, in the shape applyColours() takes
@@ -101,6 +120,12 @@ export function createColourState(model) {
       return out;
     },
 
+    // names that differ from the file, in the shape applyNames() takes
+    nameChanges() {
+      const out = { tracks: {}, patterns: {}, channels: {} };
+      for (const kind of KINDS) for (const [k, v] of nameCur[kind]) if (v !== nameOrig[kind].get(k)) out[GROUP[kind]][k] = v;
+      return out;
+    },
     subscribe(fn) { listeners.add(fn); return () => listeners.delete(fn); },
     key,
   };

@@ -35,8 +35,8 @@
                     <div class="tool-sample"><img src="assets/images/tools/sample-pink-purple.png" width="2717" height="1190" alt="an FL Studio playlist coloured in a blue to pink gradient" decoding="async"></div>
                     <div class="tool-sample"><img src="assets/images/tools/sample-blue-green.png" width="2485" height="1178" alt="an FL Studio playlist coloured in a blue to green gradient" decoding="async"></div>
                 </div>
-                <p class="tool-top__blurb">below is a tool that makes it easier for you,<br>to colour your tracks and audio samples just like that</p>
-                <p class="tool-top__note">works with FL Studio 25 and newer projects. projects with a second arrangement aren’t supported. reorganizing patterns, automations and samples isn’t supported.</p>
+                <p class="tool-top__blurb">below is a tool that allows you to<br>colour + rename your tracks and audio samples with ease</p>
+                <p class="tool-top__note">works with FL Studio 24 and newer projects. projects with a second arrangement aren’t supported. reorganizing patterns, automations and samples isn’t supported.</p>
                 <div class="divider tool-divider" aria-hidden="true">
                     <svg viewBox="0 0 40 28"><path d="M8 6l8 8-8 8-8-8z" fill="currentColor"/><path d="M26 0l14 14-14 14-14-14z" fill="currentColor"/></svg>
                     <span class="divider__line"></span>
@@ -61,6 +61,7 @@
                     </div>
                     <p class="tool-upload__pct" id="pct">0%</p>
                 </div>
+                <p class="tool-upload__sample"><button type="button" class="tool-dl__link" id="sample-btn">&gt;&gt;&gt; or see what it looks like first</button></p>
                 <p class="tool-upload__note"><span aria-hidden="true">* </span>your files stay on your device. all processing happens in your browser</p>
                 <p class="tool-upload__caption" id="caption" aria-live="polite"></p>
 
@@ -75,9 +76,12 @@
                 </div>
 
                 <div class="tool-dl">
-                        <span class="tool-hist"><button type="button" class="tool-dl__link" id="undo-btn" disabled title="undo (ctrl+z)">undo</button> <span aria-hidden="true">|</span> <button type="button" class="tool-dl__link" id="redo-btn" disabled title="redo (ctrl+shift+z)">redo</button></span>
-                        <span class="tool-dl__msg" id="full-msg" aria-hidden="true"></span>
-                        <button type="button" class="tool-dl__link" id="download-btn" disabled title="change a colour first">>>> download new .flp</button>
+                        <span class="tool-hist"><span aria-hidden="true">[</span> <button type="button" class="tool-dl__link" id="undo-btn" disabled title="undo (ctrl+z)">undo</button> <span aria-hidden="true">|</span> <button type="button" class="tool-dl__link" id="redo-btn" disabled title="redo (ctrl+shift+z)">redo</button> <span aria-hidden="true">]</span></span>
+                        <span class="tool-proj is-none"><span class="tool-proj__clip"><span class="tool-proj__track"><span class="tool-proj__item">project name: <span class="tool-proj__name" id="proj-name">n/a</span></span></span></span></span>
+                        <span class="tool-dl__end">
+                            <span class="tool-dl__msg" id="full-msg" aria-hidden="true"></span>
+                            <button type="button" class="tool-dl__link" id="download-btn" disabled title="change a colour first">>>> download new .flp</button>
+                        </span>
                 </div>
 
                 <div class="tool-viewer">
@@ -131,8 +135,8 @@
                 </div>
 
                 <p class="tool-keys" id="keys">
-                    <svg class="tool-keys__defs" aria-hidden="true"><symbol id="k-wheel" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v5" stroke-width="3.5"/></symbol><symbol id="k-click" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8H5M12 10h7"/><path d="M11 3.2C7.8 3.6 6 6 6 9h5z" fill="currentColor"/></symbol></svg>
-                    <span class="tool-keys__text"><span class="tool-key" title="horizontal scaling: ctrl + mouse scroll"><span>horizontal scaling:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<svg aria-hidden="true"><use href="#k-wheel"/></svg></span><span class="sr-only">ctrl + mouse scroll</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="vertical scaling: alt + mouse scroll"><span>vertical scaling:</span><span class="tool-key__combo" aria-hidden="true"><kbd>alt</kbd>+<svg aria-hidden="true"><use href="#k-wheel"/></svg></span><span class="sr-only">alt + mouse scroll</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="select/deselect multiple: shift + click"><span>select/deselect multiple:</span><span class="tool-key__combo" aria-hidden="true"><kbd>shift</kbd>+<svg aria-hidden="true"><use href="#k-click"/></svg></span><span class="sr-only">shift + click</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="undo: ctrl + z"><span>undo:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<kbd>z</kbd></span><span class="sr-only">ctrl + z</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="redo: ctrl + shift + z"><span>redo:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<kbd>shift</kbd>+<kbd>z</kbd></span><span class="sr-only">ctrl + shift + z</span></span></span>
+                    <svg class="tool-keys__defs" aria-hidden="true"><symbol id="k-wheel" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 6v5" stroke-width="3.5"/></symbol><symbol id="k-click" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8H5M12 10h7"/><path d="M11 3.2C7.8 3.6 6 6 6 9h5z" fill="currentColor"/></symbol><symbol id="k-rclick" viewBox="0 0 24 24"><rect x="5" y="2" width="14" height="20" rx="7"/><path d="M12 2v8H5M12 10h7"/><path d="M13 3.2c3.2.4 5 2.8 5 5.8h-5z" fill="currentColor"/></symbol></svg>
+                    <span class="tool-keys__text"><span class="tool-key" title="horizontal scaling: ctrl + mouse scroll"><span>horizontal scaling:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<svg aria-hidden="true"><use href="#k-wheel"/></svg></span><span class="sr-only">ctrl + mouse scroll</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="vertical scaling: alt + mouse scroll"><span>vertical scaling:</span><span class="tool-key__combo" aria-hidden="true"><kbd>alt</kbd>+<svg aria-hidden="true"><use href="#k-wheel"/></svg></span><span class="sr-only">alt + mouse scroll</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="select/deselect multiple: shift + click"><span>select/deselect multiple:</span><span class="tool-key__combo" aria-hidden="true"><kbd>shift</kbd>+<svg aria-hidden="true"><use href="#k-click"/></svg></span><span class="sr-only">shift + click</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="rename: right-click"><span>rename:</span><span class="tool-key__combo" aria-hidden="true"><svg aria-hidden="true"><use href="#k-rclick"/></svg></span><span class="sr-only">right-click</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="undo: ctrl + z"><span>undo:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<kbd>z</kbd></span><span class="sr-only">ctrl + z</span></span> <span class="tool-keys__sep" aria-hidden="true">|</span> <span class="tool-key" title="redo: ctrl + shift + z"><span>redo:</span><span class="tool-key__combo" aria-hidden="true"><kbd>ctrl</kbd>+<kbd>shift</kbd>+<kbd>z</kbd></span><span class="sr-only">ctrl + shift + z</span></span></span>
                 </p>
                 </div>
             </section>

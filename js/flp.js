@@ -60,9 +60,11 @@ export function writeFLP(p) {
 // data bytes of an event, read from its own raw bytes so edited/inserted events work too
 export const eventData = (p, e) => e.raw.subarray(e.dataStart - e.offset);
 
-// build a new fixed-size event (id < 192) from data bytes
+// build a new event from data bytes: fixed size for id < 192, otherwise with a varint length in front
 export function makeEvent(id, data) {
-  const raw = new Uint8Array(1 + data.length);
-  raw[0] = id; raw.set(data, 1);
-  return { id, offset: 0, dataStart: 1, dataLen: data.length, raw };
+  const len = [];
+  if (id >= 192) { let n = data.length; do { len.push((n & 0x7f) | (n > 0x7f ? 0x80 : 0)); n >>>= 7; } while (n); }
+  const raw = new Uint8Array(1 + len.length + data.length);
+  raw[0] = id; raw.set(len, 1); raw.set(data, 1 + len.length);
+  return { id, offset: 0, dataStart: 1 + len.length, dataLen: data.length, raw };
 }

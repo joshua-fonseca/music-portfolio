@@ -12,8 +12,10 @@
   font-display: swap;
 }
 
-/* ---------- theme tokens ---------- */
-:root {
+/* ---------- theme tokens ----------
+   on the page (<html data-theme>), and on any element that picks its own theme (the tools page viewer) */
+:root, [data-theme="light"] {
+  color-scheme: light;
   --bg: #f2f6f9;
   --surface: #ffffff;
   --ink: #34333e; /* main purple */
@@ -41,24 +43,26 @@
 }
 
 /* dark theme: set on <html data-theme="dark"> by shell.js */
-:root[data-theme="dark"] {
+[data-theme="dark"] {
+  /* the FL viewer's purple-tinted greys (see .pv in tools.css), used across the site */
   color-scheme: dark;
-  --bg: #1e2122;
-  --surface: #17191a;
-  --ink: #cfc6ba;
-  --purple-light: #9d9588;
-  --gray-light: #3a3f42;
-  --on-ink: #e6dfd4;
-  --accent-pink: #cfc6ba;
-  --accent-violet: #a89d8c;
-  --fill: #373c3f;
-  --edge: #3a3f42;
-  --rule: #8a7f6e;
-  --rule-soft: #3a3f42;
-  --frame: #756b5e;
-  --card: #50565a;
-  --hover: #e6dfd4;
+  --bg: #161319;
+  --surface: #1e1a22;
+  --ink: #ded8e6;
+  --purple-light: #908699;
+  --gray-light: #3b3542;
+  --on-ink: #fff;
+  --accent-pink: #ded8e6;
+  --accent-violet: #b7acc4;
+  --fill: #3b3542;
+  --edge: #3b3542;
+  --rule: #908699;
+  --rule-soft: #3b3542;
+  --frame: #5c5266;
+  --card: #4b4452;
+  --hover: #fff;
   --backdrop: rgba(0, 0, 0, .65);
+  --band: #252230; /* the listen-on band: a cooler, deeper grey than --fill */
 }
 
 /* added by shell.js for the moment after a theme toggle, so colors fade
@@ -272,7 +276,7 @@ button.btn-more { background: none; border: 0; padding: 0; font: inherit; cursor
 
 /* ---------- footer ---------- */
 .streaming {
-  background-color: var(--fill);
+  background-color: var(--band, var(--fill));
   background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='640' height='180' fill='none' stroke='%23fff' stroke-opacity='.06' stroke-width='4'%3E%3Cpath d='M0 0L380 180M120 0V180M440 0V180M520 0L640 60'/%3E%3C/svg%3E");
   background-size: 640px 180px;
   padding: 3.25rem var(--gutter);

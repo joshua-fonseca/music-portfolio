@@ -34,17 +34,35 @@
 .tool-upload__btn { position: relative; z-index: 1; }
 .tool-upload .btn-more { margin-top: 0; }
 .tool-upload .btn-more__plate { font-size: 1.05rem; }
-.tool-dl { display: none; justify-content: space-between; align-items: flex-end; margin: 1.5rem 0 0; line-height: 1.2; }
-.tool-app[data-loaded] .tool-dl { display: flex; } /* only once a project is open */
-.tool-app[data-loaded] .tool-viewer { margin-top: 0; } /* the link above it touches the viewer */
+/* three columns: undo / redo on the left, the project name centred on the page, download (and in full screen the
+   latest message) on the right */
+.tool-dl { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: end; margin: 1.5rem 0 0; line-height: 1.2; }
+.tool-dl__end { justify-self: end; display: flex; align-items: flex-end; gap: 1rem; }
+.tool-app:not([data-loaded]) #download-btn { visibility: hidden; } /* undo | redo stay, greyed out; the download link waits for a project */
+.tool-dl + .tool-viewer { margin-top: 0; } /* the links above it touch the viewer */
 .tool-dl__link { background: none; border: 0; padding: 0; padding-bottom: .15rem; font: inherit; font-size: .95rem; color: var(--ink); text-decoration: underline; text-underline-offset: .2em; cursor: pointer; }
 .tool-dl__link:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); }
 .tool-dl__msg { display: none; font-size: .8rem; font-style: italic; color: var(--purple-light); } /* upload / save messages, shown in full screen */
 .tool-dl__msg.is-error { color: #b3261e; font-style: normal; }
 .tool-dl__link:disabled { opacity: .45; text-decoration: none; cursor: default; }
 /* undo | redo, top left of the viewer: light purple until there is something to take back or put on again */
-.tool-hist { --faded: color-mix(in srgb, var(--purple-light) 55%, var(--bg)); font-size: .95rem; color: var(--faded); margin-left: calc(var(--side-col) + .35rem); /* lines up with the left edge of the viewer */ }
+.tool-hist { --faded: color-mix(in srgb, var(--purple-light) 55%, var(--bg)); font-size: .95rem; color: var(--faded); }
 .tool-hist .tool-dl__link:disabled { color: var(--faded); opacity: 1; }
+.tool-viewer[data-theme] { color: var(--ink); } /* its own theme: text colour taken from it, not from the page */
+.tool-proj { min-width: 0; display: flex; justify-content: center; margin: 0 1.5rem; padding-bottom: .15rem; font-size: .95rem; color: var(--purple-light); white-space: nowrap; }
+.tool-proj__clip { min-width: 0; overflow: hidden; }
+.tool-proj__track { display: inline-flex; gap: 3rem; }
+.tool-proj__name { color: var(--ink); }
+/* too long for the room: the whole line runs leftwards on a loop like a ticker, a copy following it
+   (js adds the copy and sets --shift and --dur) */
+.tool-proj.is-scrolling .tool-proj__clip { -webkit-mask-image: linear-gradient(to right, transparent, #000 .6rem, #000 calc(100% - .6rem), transparent); mask-image: linear-gradient(to right, transparent, #000 .6rem, #000 calc(100% - .6rem), transparent); }
+.tool-proj.is-scrolling .tool-proj__track { animation: proj-scroll var(--dur, 10s) linear infinite; }
+@keyframes proj-scroll { from { transform: translateX(0); } to { transform: translateX(var(--shift, 0)); } }
+.tool-proj.is-none { opacity: .5; } /* nothing uploaded yet */
+.tool-proj.is-none .tool-proj__name { color: inherit; }
+/* the sample project link, under the upload button */
+.tool-upload__sample { margin: .6rem 0 0; }
+.tool-upload__sample .tool-dl__link { font-size: .9rem; }
 .tool-upload__note { margin: .5rem 0 0; font-style: italic; font-size: clamp(.62rem, .52rem + .2vw, .76rem); color: var(--purple-light); }
 .tool-upload__caption { margin: .5rem 0 0 .5rem; font-size: .85rem; font-style: italic; min-height: 1.4em; opacity: 0; transition: opacity 1.6s ease; }
 .tool-upload__caption.is-visible { opacity: 1; }
@@ -97,9 +115,9 @@
 
 /* ---------- viewer ---------- */
 .tool-work { --side-w: 19.4rem; /* the controls column: dragged wider or narrower, but never squeezing out the playlist */ --side-col: clamp(15rem, var(--side-w), max(15rem, min(32rem, 100% - 30rem))); }
-.tool-viewer { --tool-h: min(40rem, 75vh); position: relative; display: grid; grid-template-columns: var(--side-col) minmax(0, 1fr); gap: .35rem; margin-top: 2.5rem; align-items: start; }
+.tool-viewer { --tool-h: min(40rem, 75vh); background: var(--pv-bg); border-radius: .4rem; /* one panel with the playlist */ position: relative; display: grid; grid-template-columns: var(--side-col) minmax(0, 1fr); gap: .35rem; margin-top: 2.5rem; align-items: start; }
 /* same height as the viewer; scrolls when the controls don't fit */
-.tool-side { display: flex; flex-direction: column; gap: .6rem; font-size: .95rem; height: var(--tool-h); overflow-y: auto; overscroll-behavior: contain; padding: 0 1.4rem 0 1rem; scrollbar-width: thin; scrollbar-color: var(--purple-light) transparent; }
+.tool-side { display: flex; flex-direction: column; gap: .6rem; font-size: .95rem; height: var(--tool-h); overflow-y: auto; overscroll-behavior: contain; padding: .8rem 1.4rem .8rem 1rem; /* the controls fade out at the top and bottom, the same depth as the viewer's own border */ -webkit-mask-image: linear-gradient(to bottom, transparent, #000 .6rem, #000 calc(100% - .6rem), transparent); mask-image: linear-gradient(to bottom, transparent, #000 .6rem, #000 calc(100% - .6rem), transparent); scrollbar-width: thin; scrollbar-color: var(--purple-light) transparent; }
 .tool-side > * { flex: none; }
 /* drag handle in the gap to the right of the controls column (just past its scrollbar) */
 .tool-resize { position: absolute; top: 0; bottom: 0; left: calc(var(--side-col) - .1rem); width: .55rem; /* the gap, plus a little either side to grab */ cursor: col-resize; touch-action: none; z-index: 2; }
@@ -128,14 +146,15 @@
 .tool-seg { position: relative; display: grid; grid-template-columns: repeat(var(--n), 1fr); padding: 0; border: 0; border-radius: 999px; }
 .tool-seg::before { content: ""; position: absolute; inset: 0; border: 1px solid var(--ink); border-radius: 999px; pointer-events: none; } /* the outline sits under the thumb, so the fill covers it where it is */
 .tool-seg[data-none] .tool-seg__thumb { opacity: 0; } /* nothing lit: the colours were arranged by hand */
-.tool-seg__thumb { z-index: 1; position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n)); border-radius: 999px; background: var(--purple-light); transform: translateX(calc(var(--i) * 100%)); transition: transform .25s ease, opacity .25s ease; }
-.tool-seg button { white-space: nowrap; position: relative; z-index: 2; background: none; border: 0; padding: .3rem .4rem; font: inherit; font-size: .85rem; color: var(--ink); cursor: pointer; border-radius: 999px; transition: color .25s ease; }
+.tool-seg__thumb { z-index: 1; position: absolute; inset: 0 auto 0 0; width: calc(100% / var(--n)); border-radius: 999px; background: var(--purple-light); transform: translateX(calc(var(--i) * 100%)); transition: transform .3s cubic-bezier(.4, 0, .2, 1), opacity .3s ease; }
+.tool-seg button { white-space: nowrap; position: relative; z-index: 2; background: none; border: 0; padding: .3rem .4rem; font: inherit; font-size: .85rem; color: var(--ink); cursor: pointer; border-radius: 999px; transition: color .3s cubic-bezier(.4, 0, .2, 1); }
 .tool-seg button[aria-checked="true"] { color: var(--on-ink); }
-:root[data-theme="dark"] .tool-seg button[aria-checked="true"] { color: #1d1a1d; } /* the lighter tan thumb needs dark text */
+[data-theme="dark"] .tool-seg button[aria-checked="true"] { color: #1d1a1d; } /* the light thumb needs dark text */
+.tool-viewer[data-theme="light"] .tool-seg button[aria-checked="true"] { color: var(--on-ink); }
 .tool-seg button:disabled { cursor: default; opacity: .55; }
 .tool-seg:has(button:disabled) { opacity: .6; }
 .tool-seg--small button { font-size: .75rem; padding: .25rem .2rem; }
-@media (prefers-reduced-motion: reduce) { .tool-seg__thumb, .tool-seg button { transition: none; } }
+/* the switch keeps its short slide even with reduced motion: it moves a few px and shows which option is on */
 .tool-swatches { position: relative; display: flex; gap: .3rem; min-height: 2.1rem; }
 .tool-swatch { flex: 1; min-width: 0; height: 2.1rem; border: 1px solid var(--rule-soft); cursor: grab; position: relative; touch-action: none; user-select: none; }
 .tool-swatch.is-dragging { cursor: grabbing; z-index: 3; box-shadow: 0 3px 10px rgba(0, 0, 0, .4); }
@@ -163,7 +182,8 @@
   padding: .4rem .8rem; background: none; border: 1px solid var(--ink); border-radius: 999px; cursor: pointer; font-size: .9rem;
 }
 .tool-btn:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); border-color: var(--purple-light); } /* no fill: the outline and text just go lighter */
-:root[data-theme="dark"] .tool-btn:is(:hover, :focus-visible):not(:disabled) { color: color-mix(in srgb, var(--ink) 55%, #fff); border-color: color-mix(in srgb, var(--ink) 55%, #fff); }
+[data-theme="dark"] .tool-btn:is(:hover, :focus-visible):not(:disabled) { color: color-mix(in srgb, var(--ink) 55%, #fff); border-color: color-mix(in srgb, var(--ink) 55%, #fff); }
+.tool-viewer[data-theme="light"] .tool-btn:is(:hover, :focus-visible):not(:disabled) { color: var(--purple-light); border-color: var(--purple-light); }
 .tool-btn:disabled { opacity: .45; cursor: default; }
 .tool-btn__sub { display: block; font-size: .75rem; opacity: .8; margin-top: .05rem; }
 .tool-btn__sub[hidden] { display: none; }
@@ -183,14 +203,15 @@
 .tool-btn--danger:is(:hover, :focus-visible):not(:disabled) { background: #c0392b; color: #fff; }
 
 .tool-stage {
-  height: var(--tool-h); display: grid; place-items: center; padding: 2rem; text-align: center;
+  /* empty: a dashed drop area inset in the panel by the viewer's border width */
+  height: calc(var(--tool-h) - 1.2rem); margin: .6rem; display: grid; place-items: center; padding: 2rem; text-align: center;
   border: 2px dashed var(--rule-soft); color: var(--purple-light);
 }
 .tool-stage.is-dragover { border-color: var(--ink); color: var(--ink); }
 .tool-stage p { margin: 0; max-width: 34ch; }
 .tool-stage[data-state="loaded"] { border-style: solid; }
 
-.tool-keys { margin: 2.5rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--rule); font-size: clamp(.55rem, 1.1vw, 1.05rem); text-align: center; }
+.tool-keys { margin: .6rem 0 0; padding-top: 1.25rem; border-top: 1px solid var(--rule); font-size: clamp(.55rem, 1.1vw, 1.05rem); text-align: center; }
 /* the shortcuts stay on one line (font size is fitted to the width in js) */
 .tool-keys__text { display: inline-block; white-space: nowrap; }
 /* each shortcut: what it does in words, then the keys, with the mouse action drawn as an icon */
@@ -202,7 +223,7 @@
 .tool-key kbd { font: inherit; line-height: 1.4; padding: 0 .3em; border: 1px solid var(--rule-soft); border-radius: .3em; color: var(--ink); }
 .tool-keys__sep { margin-inline: .25em; opacity: .5; }
 /* once a file is loaded the shortcuts stay pinned to the bottom of the screen */
-.tool-app[data-loaded] #keys { position: sticky; bottom: 0; z-index: 5; margin-top: 1.25rem; padding: .7rem 0 .8rem; background: var(--bg); }
+.tool-app[data-loaded] #keys { position: sticky; bottom: 0; z-index: 5; margin-top: .6rem; padding: .7rem 0 .8rem; background: var(--bg); }
 
 /* ---------- full screen: the viewer and its controls fill the browser window ---------- */
 @media (min-width: 48.01rem) {
@@ -210,7 +231,7 @@
   .tool-work.is-full { position: fixed; inset: 0; z-index: 200; display: flex; flex-direction: column; padding: .6rem .8rem 0; background: var(--bg); }
   .tool-work.is-full .tool-banner { flex: none; max-height: 30vh; overflow-y: auto; margin: 0 0 .6rem; }
   .tool-app[data-loaded] .tool-work.is-full .tool-dl { margin: 0; }
-  .tool-work.is-full .tool-dl__msg { display: block; flex: 1; text-align: center; padding-inline: 1rem; }
+  .tool-work.is-full .tool-dl__msg { display: block; padding-bottom: .15rem; }
   .tool-work.is-full .tool-viewer { --tool-h: 100%; flex: 1; min-height: 0; grid-template-rows: minmax(0, 1fr); align-items: stretch; }
   .tool-work.is-full :is(.tool-stage, .pv-host, .pv) { height: 100%; min-height: 0; }
   .tool-app[data-loaded] .tool-work.is-full #keys { position: static; margin: .5rem 0 0; padding: .5rem 0 .6rem; }
@@ -230,44 +251,61 @@
 }
 
 /* ---------- playlist viewer ---------- */
-.tool-stage[data-state="loaded"] { display: block; padding: 0; border: 0; height: auto; text-align: left; }
+.tool-stage[data-state="loaded"] { display: block; margin: 0; padding: 0; border: 0; height: auto; text-align: left; }
 .pv-host { width: 100%; }
-.pv { background: #1d1a1d; border-radius: .4rem; --pv-pad: .6rem; padding: var(--pv-pad); --pv-list-w: 10.5rem; position: relative; display: grid; grid-template-columns: var(--pv-list-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: .6rem; height: var(--tool-h); color: #ddd; font-size: .8rem; }
-.pv-list { display: flex; flex-direction: column; min-height: 0; background: #282528; border-radius: .2rem; overflow: hidden; }
-.pv-tabs { display: flex; gap: .2rem; padding: .25rem; background: #1d1a1d; }
-.pv-tab { flex: 1; display: grid; place-items: center; height: 1.6rem; background: none; border: 0; border-radius: .25rem; color: #8d8793; cursor: pointer; }
+.tool-viewer {
+  /* the viewer's palette: FL's dark greys, or the site's light greys in light mode (the canvas reads these too).
+     Set on the whole viewer so the controls column shares it. */
+  --pv-bg: #1e1a22; --pv-panel: #29252d; --pv-panel-alt: #2e2932; --pv-line: #3b3542; --pv-line-strong: #4b4552; --pv-raised: #3b3542;
+  --pv-muted: #908699; --pv-ruler: #b7acc4; --pv-text: #ddd; --pv-hi: #fff; --pv-thumb: #6f677d; --pv-thumb-hover: #908699; --pv-notch: #dad2e6;
+  --pv-select: #5c5266; --pv-mark-fill: rgba(255, 255, 255, .12); --pv-mark-line: rgba(255, 255, 255, .85); --pv-shadow: rgba(0, 0, 0, .6);
+}
+:root:not([data-theme="dark"]) .tool-viewer:not([data-theme="dark"]), .tool-viewer[data-theme="light"] {
+  --pv-bg: #dfe5ea; --pv-panel: #f7f9fb; --pv-panel-alt: #eef2f5; --pv-line: #d6dde2; --pv-line-strong: #b9c2c8; --pv-raised: #c9d1d7;
+  --pv-muted: #68667b; --pv-ruler: #68667b; --pv-text: #34333e; --pv-hi: #34333e; --pv-thumb: #a9aebb; --pv-thumb-hover: #68667b; --pv-notch: #68667b;
+  --pv-select: #c6c3d6; --pv-mark-fill: rgba(52, 51, 62, .1); --pv-mark-line: rgba(52, 51, 62, .75); --pv-shadow: rgba(20, 20, 28, .25);
+}
+.pv { background: var(--pv-bg); border-radius: .4rem; --pv-pad: .6rem; padding: var(--pv-pad); --pv-list-w: 10.5rem; position: relative; display: grid; grid-template-columns: var(--pv-list-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: .6rem; height: var(--tool-h); color: var(--pv-text); font-size: .8rem; }
+.pv-list { display: flex; flex-direction: column; min-height: 0; background: var(--pv-panel); border-radius: .2rem; overflow: hidden; }
+.pv-tabs { display: flex; gap: .2rem; padding: .25rem; background: var(--pv-bg); }
+.pv-tab { flex: 1; display: grid; place-items: center; height: 1.6rem; background: none; border: 0; border-radius: .25rem; color: var(--pv-muted); cursor: pointer; }
 .pv-tab svg { width: 1.15rem; height: 1.15rem; }
-.pv-tab:hover { color: #fff; }
-.pv-tab[aria-selected="true"] { color: #fff; background: #3a363a; }
+.pv-tab:hover { color: var(--pv-hi); }
+.pv-tab[aria-selected="true"] { color: var(--pv-hi); background: var(--pv-raised); }
 .pv-tab:focus-visible { outline: 2px solid var(--purple-light); outline-offset: -2px; }
 .pv-listbody { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) .45rem; grid-template-rows: minmax(0, 1fr); gap: .3rem; padding: .25rem .3rem .25rem 0; }
 .pv-items { min-height: 0; overflow-y: scroll; scrollbar-width: none; padding: 0 0 0 .25rem; display: flex; flex-direction: column; gap: 3px; }
 .pv-items::-webkit-scrollbar { display: none; }
-.pv-lscroll { background: #1d1a1d; }
+.pv-lscroll { background: var(--pv-bg); }
 .pv-item { flex: none; position: relative; overflow: hidden; }
 .pv-item__bar { display: block; padding: 0 .35rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pv-empty { padding: .75rem; color: #8d8793; font-style: italic; }
+.pv-empty { padding: .75rem; color: var(--pv-muted); font-style: italic; }
 .pv-main { display: flex; flex-direction: column; gap: .4rem; min-width: 0; min-height: 0; }
 .pv-playlist { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) .9rem; grid-template-rows: minmax(0, 1fr); gap: .35rem; }
-.pv-canvas { display: block; width: 100%; height: 100%; min-height: 0; background: #282528; border-radius: .2rem; touch-action: none; } /* touch drags box-select instead of scrolling the page */
-.pv-hscroll, .pv-vscroll { position: relative; border-radius: 999px; background: #282528; }
+.pv-canvas { display: block; width: 100%; height: 100%; min-height: 0; background: var(--pv-panel); border-radius: .2rem; touch-action: none; } /* touch drags box-select instead of scrolling the page */
+.pv-hscroll, .pv-vscroll { position: relative; border-radius: 999px; background: var(--pv-panel); }
 .pv-hscroll { height: .9rem; margin-left: 0; }
 .pv-top { display: flex; align-items: center; gap: .35rem; }
 .pv-top .pv-hscroll { flex: 1; }
-.pv-full { flex: none; display: grid; place-items: center; width: 1.1rem; height: 1.1rem; margin-block: -.1rem; padding: 0; background: none; border: 0; color: #b5aebb; cursor: pointer; }
-.pv-full svg { width: 100%; height: 100%; }
-.pv-full:hover { color: #fff; }
-.pv-full:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 2px; }
+.pv-full, .pv-vtheme { flex: none; display: grid; place-items: center; width: 1.1rem; height: 1.1rem; margin-block: -.1rem; padding: 0; background: none; border: 0; color: var(--pv-ruler); cursor: pointer; }
+.pv-full svg, .pv-vtheme svg { width: 100%; height: 100%; }
+.pv-full:hover, .pv-vtheme:hover { color: var(--pv-hi); }
+.pv-full:focus-visible, .pv-vtheme:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 2px; }
+/* right of the playlist: the full screen button, then the vertical scrollbar under it (the light / dark button sits
+   in the top corner above them) */
+.pv-rail { display: flex; flex-direction: column; align-items: center; gap: .4rem; min-height: 0; }
+.pv-rail .pv-full { width: 1.1rem; margin: 0; }
+.pv-rail .pv-vscroll { flex: 1; align-self: stretch; min-height: 0; }
 .pv-hscroll.is-idle .pv-thumb, .pv-vscroll.is-idle .pv-thumb { opacity: .45; }
-.pv-thumb { position: absolute; border-radius: 999px; background: #6e6a7a; cursor: grab; touch-action: none; transition: background-color .15s; }
-.pv-thumb:is(:hover, :active) { background: #8d8793; }
+.pv-thumb { position: absolute; border-radius: 999px; background: var(--pv-thumb); cursor: grab; touch-action: none; transition: background-color .15s; }
+.pv-thumb:is(:hover, :active) { background: var(--pv-thumb-hover); }
 .pv-hscroll .pv-thumb { top: 0; bottom: 0; }
 .pv-vscroll .pv-thumb { left: 0; right: 0; }
 .pv-thumb:active { cursor: grabbing; }
 
 /* drag handle on the right edge of the list panel */
 .pv-resize { position: absolute; top: var(--pv-pad); bottom: var(--pv-pad); left: calc(var(--pv-pad) + var(--pv-list-w) + .3rem - .4rem); width: .8rem; cursor: col-resize; touch-action: none; z-index: 2; }
-.pv-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 3px; height: 2.5rem; transform: translate(-50%, -50%); border-radius: 2px; background: #d8d2e0; opacity: .6; transition: opacity .15s; }
+.pv-resize::after { content: ""; position: absolute; top: 50%; left: 50%; width: 3px; height: 2.5rem; transform: translate(-50%, -50%); border-radius: 2px; background: var(--pv-notch); opacity: .6; transition: opacity .15s; }
 .pv-resize:is(:hover, :focus-visible, .is-dragging)::after { opacity: .9; }
 .pv-resize:focus-visible { outline: none; }
 
@@ -303,3 +341,17 @@
 .pv-item { cursor: pointer; }
 /* drawn on a layer above the tile, so the outline also goes round over the coloured name strip */
 .pv-item.is-selected::after { content: ""; position: absolute; inset: 0; pointer-events: none; box-shadow: inset 0 0 0 2px #fff, inset 0 0 0 3px rgba(0, 0, 0, .6); }
+
+/* rename box: right-click a track, clip or list tile. A thin bar the height of the text; a long name scrolls
+   inside it rather than widening it. */
+.pv-rename { position: absolute; z-index: 5; display: flex; align-items: stretch; box-shadow: 0 .3rem .9rem var(--pv-shadow); border: 1px solid var(--pv-raised); border-radius: .3rem; overflow: hidden; }
+.pv-rename:focus-within { border-color: var(--pv-muted); }
+.pv-rename[hidden] { display: none; }
+/* one bar in the viewer's own greys: the box and the button join flat, only the outer corners are rounded */
+.pv .pv-rename input[type="text"] { width: 11rem; min-width: 0; height: 1.4rem; padding: 0 .35rem; font: inherit; font-size: .78rem; line-height: 1.4rem; color: var(--pv-text); background: var(--pv-bg); border: 0; border-radius: .3rem 0 0 .3rem; outline: none; user-select: text; -webkit-user-select: text; }
+.pv-rename input::selection { background: var(--pv-select); color: var(--pv-hi); }
+.pv-rename__ok { flex: none; width: 1.4rem; height: 1.4rem; display: grid; place-items: center; padding: 0; color: var(--pv-muted); background: var(--pv-raised); border: 0; border-radius: 0 .3rem .3rem 0; cursor: pointer; }
+.pv-rename__ok:hover:not(:disabled) { color: var(--pv-hi); }
+.pv-rename__ok svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.pv-rename__ok:disabled { opacity: .4; cursor: not-allowed; }
+.pv-rename__ok:focus-visible { outline: 2px solid var(--purple-light); outline-offset: -2px; }

@@ -2,7 +2,10 @@
 // patterns, Channel Rack channels and playlist items. Read-only; see flp.js.
 import { eventData } from './flp.js';
 
-const ITEM_SIZE = 80; // bytes per playlist item in FL 25 (FL 21 used 60; only FL 25 and newer are supported)
+// bytes per playlist item: 80 from FL 25, 60 in FL 24 (same layout for everything read here, FL 25 added to the end).
+// Older versions aren't supported.
+const itemSize = (major) => (major >= 25 ? 80 : 60);
+export const MIN_MAJOR = 24;
 const TRACK_COUNT = 500;
 // item_index <= pattern_base means a channel clip (audio/automation), above it a pattern
 const text16 = (d) => new TextDecoder('utf-16le').decode(d).replace(/\0.*$/s, '');
@@ -22,9 +25,9 @@ export function buildModel(p) {
     const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
     switch (e.id) {
       case 238: // playlist track: u32 index (1-based), colour RGB+pad, ...
-        curTrack = { index: dv.getUint32(0, true), colour: rgb(d, 4), colourEvent: e, name: '' };
+        curTrack = { index: dv.getUint32(0, true), colour: rgb(d, 4), colourEvent: e, name: '', nameEvent: null };
         tracks.push(curTrack); curPat = curChan = null; break;
-      case 239: if (curTrack) curTrack.name = text16(d); break;
+      case 239: if (curTrack) { curTrack.name = text16(d); curTrack.nameEvent = e; } break;
       case 65: { // pattern. The file lists each pattern twice: first with its note data (next event 224),
         // then in a properties block (name, colour...). Only the properties block matters here.
         const idx = dv.getUint16(0, true), isNotes = p.events[ei + 1]?.id === 224;
@@ -35,11 +38,11 @@ export function buildModel(p) {
       case 150: if (curPat) { curPat.colour = rgb(d); curPat.colourEvent = e; } break;
       case 193: if (curPat) { curPat.name = text16(d); curPat.nameEvent = e; } break;
       case 64: // new channel
-        curChan = { index: dv.getUint16(0, true), name: '', colour: null, colourEvent: null, type: null, plugin: '' };
+        curChan = { index: dv.getUint16(0, true), name: '', nameEvent: null, colour: null, colourEvent: null, type: null, plugin: '', event: e };
         channels.set(curChan.index, curChan); curPat = null; break;
       case 21: if (curChan) curChan.type = d[0]; break;
       case 128: if (curChan) { curChan.colour = rgb(d); curChan.colourEvent = e; } break;
-      case 203: if (curChan) curChan.name = text16(d); break;
+      case 203: if (curChan) { curChan.name = text16(d); curChan.nameEvent = e; } break;
       case 201: if (curChan) curChan.plugin = text16(d); break;
       case 17: num = d[0] || 4; break; // time signature numerator
       case 18: den = d[0] || 4; break; // denominator
@@ -49,15 +52,18 @@ export function buildModel(p) {
   }
   const major = parseInt(version, 10);
   // older versions stored playlist items in a different size; a file whose size just happens to be a
-  // multiple of 80 would otherwise load as nonsense, so the version is checked too
-  let playlistOk = !!playlist && playlist.d.length % ITEM_SIZE === 0 && !(major < 25);
+  // multiple of the item size would otherwise load as nonsense, so the version is checked too
+  // a file without a version event is taken as FL 25 or newer
+  const ITEM_SIZE = itemSize(Number.isNaN(major) ? 25 : major);
+  let playlistOk = !!playlist && playlist.d.length % ITEM_SIZE === 0 && !(major < MIN_MAJOR);
   if (playlistOk) {
     for (let o = 0; o + ITEM_SIZE <= playlist.d.length; o += ITEM_SIZE) {
       const v = playlist.dv;
       const base = v.getUint16(o + 4, true), idx = v.getUint16(o + 6, true);
       items.push({
         start: v.getUint32(o, true), length: v.getUint32(o + 8, true),
-        track: TRACK_COUNT - v.getUint16(o + 12, true), // stored reversed; 1 = top track flags: v.getUint16(o + 18, true),
+        track: TRACK_COUNT - v.getUint16(o + 12, true), // stored reversed; 1 = top track
+        disabled: (v.getUint16(o + 18, true) & 0x2000) !== 0, // the clip is switched off in the playlist (greyed out in FL)
         kind: idx > base ? 'pattern' : 'channel', ref: idx > base ? idx - base : idx, base, idx,
       });
     }

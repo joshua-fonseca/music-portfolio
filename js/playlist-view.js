@@ -6,7 +6,6 @@ import { DEFAULT_COLOUR } from './colour-state.js';
 
 const HEAD_W = 96;   // track header column, px
 const RULER_H = 22;  // bar-number ruler, px
-const GRID_BG = '#282528', GRID_ALT = '#2d2a2d', LINE = '#3a363a', LINE_STRONG = '#4a454a';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const rgbCss = (c, k = 1, add = 0) =>
@@ -129,14 +128,16 @@ export function mountViewer(host, model, opts) {
   const { state, onSelect = () => {} } = opts;
   const entityKind = (it) => (it.kind === 'pattern' ? 'pattern' : 'channel'); // which colour an item uses
   const colourOf = (it) => state.get(entityKind(it), it.ref);
-  const nameOf = (it) => (it.kind === 'pattern' ? model.patterns.get(it.ref)?.name || 'pattern ' + it.ref : chanOf(it)?.name || 'channel ' + it.ref);
+  // names come from the editing state, so a rename shows straight away; FL's default when there is none
+  const displayName = (kind, key) => state.getName(kind, key) || (kind === 'track' ? 'track ' : kind === 'pattern' ? 'pattern ' : 'channel ') + key;
+  const nameOf = (it) => displayName(entityKind(it), it.ref);
 
   // list pane entries: only things placed on a track (unplaced ones stay hidden)
   const lists = { patterns: new Map(), samples: new Map(), automations: new Map() };
   for (const it of items) {
     const k = kindOf(it);
     const tab = k === 'pattern' ? 'patterns' : k === 'automation' ? 'automations' : 'samples';
-    if (!lists[tab].has(it.ref)) lists[tab].set(it.ref, { ref: it.ref, name: nameOf(it), kind: entityKind(it), type: k });
+    if (!lists[tab].has(it.ref)) lists[tab].set(it.ref, { ref: it.ref, kind: entityKind(it), type: k });
   }
 
   // ----- selection: what is selected is a set of "things with a colour" (a track, a pattern, a channel)
@@ -144,10 +145,11 @@ export function mountViewer(host, model, opts) {
   const selKey = (kind, key) => `${kind}:${key}`;
   const isSel = (kind, key) => selected.has(selKey(kind, key));
   const entityOf = (it) => ({ kind: entityKind(it), key: it.ref, type: kindOf(it), name: nameOf(it) });
-  const trackEntity = (n) => ({ kind: 'track', key: n, type: 'track', name: model.tracks[n - 1]?.name || 'track ' + n });
+  const trackEntity = (n) => ({ kind: 'track', key: n, type: 'track', name: displayName('track', n) });
+  const withName = (ent) => ({ ...ent, name: displayName(ent.kind, ent.key) }); // the name as it is now, after any rename
   function changeSelection(fn) {
     fn();
-    onSelect([...selected.values()]);
+    onSelect([...selected.values()].map(withName));
     refresh();
   }
   function select(ent, additive) {
@@ -191,11 +193,14 @@ export function mountViewer(host, model, opts) {
       <div class="pv-main">
         <div class="pv-top">
           <div class="pv-hscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
-          <button type="button" class="pv-full"></button>
+          <button type="button" class="pv-vtheme"></button>
         </div>
         <div class="pv-playlist">
           <canvas class="pv-canvas" role="img" aria-label="playlist"></canvas>
-          <div class="pv-vscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+          <div class="pv-rail">
+            <button type="button" class="pv-full"></button>
+            <div class="pv-vscroll" aria-hidden="true"><div class="pv-thumb"></div></div>
+          </div>
         </div>
       </div>
     </div>`;
@@ -224,7 +229,7 @@ export function mountViewer(host, model, opts) {
       li.className = 'pv-item' + (on ? ' is-selected' : ''); li.setAttribute('role', 'option'); li.setAttribute('aria-selected', String(on)); li.dataset.ref = e.ref;
       li.style.background = s.body; li.style.height = tileH() + 'px';
       li.innerHTML = `<span class="pv-item__bar" style="height:${bar}px;line-height:${bar}px;font-size:${font}px;background:linear-gradient(${s.barTop},${s.barBottom});color:${isLight(colour) ? s.text : lightLabel(colour, tab === 'patterns' ? 'pattern' : 'sample')}"></span>`;
-      li.firstChild.textContent = e.name;
+      li.firstChild.textContent = displayName(e.kind, e.ref);
       listEl.append(li);
     }
     listEl.scrollTop = keepScroll ? keep : 0;
@@ -242,7 +247,7 @@ export function mountViewer(host, model, opts) {
   listEl.addEventListener('click', (e) => {
     const li = e.target.closest('.pv-item'); if (!li) return;
     const ent = lists[tab].get(+li.dataset.ref); if (!ent) return;
-    select({ kind: ent.kind, key: ent.ref, type: ent.type, name: ent.name }, e.shiftKey);
+    select({ kind: ent.kind, key: ent.ref, type: ent.type }, e.shiftKey);
   }, { signal });
   // alt+wheel over the list resizes the tiles (keeping the tile under the pointer in place)
   listEl.addEventListener('wheel', (e) => {
@@ -259,6 +264,17 @@ export function mountViewer(host, model, opts) {
 
   // ----- resizable list panel: drag the handle, or focus it and use the arrow keys
   const pv = $('.pv'), handle = $('.pv-resize');
+  // the canvas colours come from the --pv-* variables in tools.css, so the viewer follows the site's light / dark theme
+  const readPal = () => {
+    const cs = getComputedStyle(pv), v = (n) => cs.getPropertyValue('--pv-' + n).trim();
+    return { bg: v('bg'), grid: v('panel'), gridAlt: v('panel-alt'), line: v('line'), lineStrong: v('line-strong'), ruler: v('ruler'), markFill: v('mark-fill'), markLine: v('mark-line') };
+  };
+  let pal = readPal();
+  const themeWatch = new MutationObserver(() => { pal = readPal(); refresh(); });
+  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+  const themed = host.closest('.tool-viewer'); // the viewer can also be switched on its own
+  if (themed) themeWatch.observe(themed, { attributes: true, attributeFilter: ['data-theme'] });
+  signal.addEventListener('abort', () => themeWatch.disconnect());
   const MIN_LIST = 112;
   let listW = clamp(Math.round(pv.clientWidth * 0.34), MIN_LIST, 168); // roomy on wide screens, slimmer when the window is narrow
   let wantedW = listW; // the width last chosen, kept for when there is room for it again
@@ -310,7 +326,7 @@ export function mountViewer(host, model, opts) {
     const g = ctx;
     g.setTransform(dpr, 0, 0, dpr, 0, 0);
     g.clearRect(0, 0, W, H);
-    g.fillStyle = GRID_BG; g.fillRect(0, 0, W, H);
+    g.fillStyle = pal.grid; g.fillRect(0, 0, W, H);
     g.textBaseline = 'middle';
 
     const barPx = tpb * ppt;
@@ -324,11 +340,11 @@ export function mountViewer(host, model, opts) {
     g.beginPath(); g.rect(HEAD_W, RULER_H, gridW(), gridH()); g.clip();
     for (let r = r0; r < r1; r++) {
       const y = RULER_H + r * rowH - scrollY;
-      if (r % 2) { g.fillStyle = GRID_ALT; g.fillRect(HEAD_W, y, gridW(), rowH); }
-      g.fillStyle = LINE; g.fillRect(HEAD_W, y + rowH - 1, gridW(), 1);
+      if (r % 2) { g.fillStyle = pal.gridAlt; g.fillRect(HEAD_W, y, gridW(), rowH); }
+      g.fillStyle = pal.line; g.fillRect(HEAD_W, y + rowH - 1, gridW(), 1);
     }
     for (let b = Math.floor(b0 / step) * step; b <= b1; b += step) {
-      g.fillStyle = b % (step * 4) === 0 ? LINE_STRONG : LINE;
+      g.fillStyle = b % (step * 4) === 0 ? pal.lineStrong : pal.line;
       g.fillRect(Math.round(HEAD_W + b * barPx - scrollX), RULER_H, 1, gridH());
     }
     // clips
@@ -344,19 +360,19 @@ export function mountViewer(host, model, opts) {
       const m = marqueeBox();
       for (const it of clipsInBox(m)) { const c = clipRect(it); outline(g, HEAD_W + c.x - scrollX, RULER_H + c.y - scrollY, c.w, c.h); }
       const bx = HEAD_W + m.x0 - scrollX, by = RULER_H + m.y0 - scrollY;
-      g.fillStyle = 'rgba(255,255,255,.12)'; g.fillRect(bx, by, m.x1 - m.x0, m.y1 - m.y0);
-      g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeRect(bx + .5, by + .5, m.x1 - m.x0 - 1, m.y1 - m.y0 - 1);
+      g.fillStyle = pal.markFill; g.fillRect(bx, by, m.x1 - m.x0, m.y1 - m.y0);
+      g.lineWidth = 1; g.strokeStyle = pal.markLine; g.strokeRect(bx + .5, by + .5, m.x1 - m.x0 - 1, m.y1 - m.y0 - 1);
     }
     g.restore();
 
     // ruler
-    g.fillStyle = '#1d1a1d'; g.fillRect(HEAD_W, 0, gridW(), RULER_H);
+    g.fillStyle = pal.bg; g.fillRect(HEAD_W, 0, gridW(), RULER_H);
     g.save(); g.beginPath(); g.rect(HEAD_W, 0, gridW(), RULER_H); g.clip();
-    g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.fillStyle = '#b5aebb';
+    g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.fillStyle = pal.ruler;
     for (let b = Math.floor(b0 / step) * step; b <= b1; b += step) {
       const x = Math.round(HEAD_W + b * barPx - scrollX);
-      g.fillStyle = LINE_STRONG; g.fillRect(x, RULER_H - 6, 1, 6);
-      g.fillStyle = '#b5aebb'; g.fillText(String(b + 1), x + 4, RULER_H / 2);
+      g.fillStyle = pal.lineStrong; g.fillRect(x, RULER_H - 6, 1, 6);
+      g.fillStyle = pal.ruler; g.fillText(String(b + 1), x + 4, RULER_H / 2);
     }
     g.restore();
 
@@ -369,7 +385,7 @@ export function mountViewer(host, model, opts) {
       g.fillStyle = rgbCss(c); rightRounded(g, 0, y, HEAD_W - 4, rowH - 1); g.fill();
       g.fillStyle = isLight(c) ? '#1d1a1d' : '#ffffff';
       g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
-      g.fillText(clipText(g, t?.name || 'Track ' + (r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
+      g.fillText(clipText(g, state.getName('track', r + 1) || 'Track ' + (r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
       if (rowH >= 24) { // a small track number in the bottom-right corner (skipped when the rows are squashed)
         g.save();
         g.font = '10px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.globalAlpha = 0.7;
@@ -384,11 +400,11 @@ export function mountViewer(host, model, opts) {
       for (const n of tracksInBox(m)) outline(g, 0, RULER_H + (n - 1) * rowH - scrollY, HEAD_W - 4, rowH - 1, true);
       const by = RULER_H + m.y0 - scrollY;
       const bw = (marquee.clips ? HEAD_W : HEAD_W - 4) - left; // joins the box in the playlist when there is one
-      g.fillStyle = 'rgba(255,255,255,.18)'; g.fillRect(left, by, bw, m.y1 - m.y0);
-      g.lineWidth = 1; g.strokeStyle = 'rgba(255,255,255,.85)'; g.strokeRect(left + .5, by + .5, bw - 1, m.y1 - m.y0 - 1);
+      g.fillStyle = pal.markFill; g.fillRect(left, by, bw, m.y1 - m.y0);
+      g.lineWidth = 1; g.strokeStyle = pal.markLine; g.strokeRect(left + .5, by + .5, bw - 1, m.y1 - m.y0 - 1);
     }
     g.restore();
-    g.fillStyle = '#1d1a1d'; g.fillRect(0, 0, HEAD_W, RULER_H);
+    g.fillStyle = pal.bg; g.fillRect(0, 0, HEAD_W, RULER_H);
   }
 
   // a rectangle path with the two right-hand corners rounded (track headers)
@@ -434,10 +450,19 @@ export function mountViewer(host, model, opts) {
       g.fillStyle = grad; g.fillRect(x, y + 2, w, bar - 4);
       g.fillStyle = s.last; g.fillRect(x, y + bar - 2, w, 1);
     } else { g.fillStyle = s.barTop; g.fillRect(x, y, w, bar); }
+    if (it.disabled) { // switched off in FL: a dark grey title bar (measured from FL) over the usual body
+      g.fillStyle = '#2b252a'; g.fillRect(x, y, w, bar);
+      const grad = g.createLinearGradient(0, y + 1, 0, y + bar - 1);
+      grad.addColorStop(0, '#362f35'); grad.addColorStop(1, '#322b31');
+      g.fillStyle = grad; g.fillRect(x, y + 1, w, bar - 2);
+    }
     // placeholder contents (simple on purpose)
     if (h >= 28 && w >= 8) {
       g.save(); g.beginPath(); g.rect(x, y + bar, w, h - bar); g.clip();
-      g.fillStyle = s.mark; g.strokeStyle = s.mark; g.lineWidth = 1;
+      // switched off: the notes / waveform / line turn grey (the notes fainter, as in FL)
+      const mark = it.disabled ? '#8a868b' : s.mark;
+      if (it.disabled && kind === 'pattern') g.globalAlpha = 0.45;
+      g.fillStyle = mark; g.strokeStyle = mark; g.lineWidth = 1;
       const rnd = seeded(it.ref * 7919 + (kind === 'pattern' ? 1 : 2)), top = y + bar + 3, ph = h - bar - 6;
       if (kind === 'pattern') {
         for (let n = 0, xx = x + 2; xx < x + w && n < 400; n++) {
@@ -456,8 +481,8 @@ export function mountViewer(host, model, opts) {
     if (w > 36 && h >= 20) {
       g.save(); g.beginPath(); g.rect(x, y, w, bar); g.clip();
       g.font = `${Math.max(9, Math.round(bar * 0.58))}px "Cascadia Mono", ui-monospace, Consolas, monospace`;
-      g.fillStyle = isLight(c) ? s.text : lightLabel(c, kind);
-      g.fillText(nameOf(it), x + 4, y + bar / 2 + 1);
+      g.fillStyle = it.disabled ? '#928d91' : isLight(c) ? s.text : lightLabel(c, kind);
+      g.fillText(it.disabled ? '× ' + nameOf(it) : nameOf(it), x + 4, y + bar / 2 + 1);
       g.restore();
     }
     if (isSel(entityKind(it), it.ref)) outline(g, x, y, w, h);
@@ -581,26 +606,75 @@ export function mountViewer(host, model, opts) {
   }, { signal });
 
   // ----- clicking: a track header selects the track, a clip selects its pattern or channel
+  // what is under a point of the canvas: a track (its header) or the pattern / channel of a clip
+  function hitAt(clientX, clientY) {
+    const r = canvas.getBoundingClientRect(), x = clientX - r.left, y = clientY - r.top;
+    if (y < RULER_H) return null;
+    const row = Math.floor((y - RULER_H + scrollY) / rowH);
+    if (row < 0 || row >= rows) return null;
+    if (x < HEAD_W) return model.tracks[row] ? trackEntity(row + 1) : null;
+    const inRow = (y - RULER_H + scrollY) - row * rowH;
+    if (inRow < 1 || inRow >= rowH - 1) return null;
+    for (let i = items.length - 1; i >= 0; i--) { // the last one is drawn on top
+      const it = items[i];
+      if (it.track - 1 !== row) continue;
+      const x0 = HEAD_W + it.start * ppt - scrollX;
+      if (x >= x0 && x < x0 + Math.max(2, it.length * ppt)) return entityOf(it);
+    }
+    return null;
+  }
   canvas.addEventListener('click', (e) => {
     if (boxDragged) { boxDragged = false; return; }
-    const r = canvas.getBoundingClientRect(), x = e.clientX - r.left, y = e.clientY - r.top;
-    let hit = null;
-    if (y >= RULER_H) {
-      const row = Math.floor((y - RULER_H + scrollY) / rowH);
-      if (row >= 0 && row < rows) {
-        if (x < HEAD_W) { if (model.tracks[row]) hit = trackEntity(row + 1); }
-        else if ((y - RULER_H + scrollY) - row * rowH >= 1 && (y - RULER_H + scrollY) - row * rowH < rowH - 1) {
-          for (let i = items.length - 1; i >= 0; i--) { // the last one is drawn on top
-            const it = items[i];
-            if (it.track - 1 !== row) continue;
-            const x0 = HEAD_W + it.start * ppt - scrollX;
-            if (x >= x0 && x < x0 + Math.max(2, it.length * ppt)) { hit = entityOf(it); break; }
-          }
-        }
-      }
-    }
+    const hit = hitAt(e.clientX, e.clientY);
     if (hit) select(hit, e.shiftKey);
     else if (!e.shiftKey) clearSelection();
+  }, { signal });
+
+  // ----- renaming: right-click a track header, a clip or a tile in the list. A small box opens there with the
+  // name already selected, so typing replaces it; enter or the tick saves, escape or a click elsewhere cancels.
+  const renamer = document.createElement('form');
+  renamer.className = 'pv-rename'; renamer.hidden = true;
+  renamer.innerHTML = `<input type="text" maxlength="128" spellcheck="false" autocomplete="off" aria-label="new name">
+    <button type="submit" class="pv-rename__ok" aria-label="save name" title="save name (enter)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></button>`;
+  pv.append(renamer);
+  const renameInput = renamer.querySelector('input'), renameOk = renamer.querySelector('button');
+  let renaming = null; // { kind, key } being renamed
+  const closeRename = () => { renaming = null; renamer.hidden = true; };
+  function openRename(ent, clientX, clientY) {
+    renaming = { kind: ent.kind, key: ent.key };
+    renameInput.value = state.getName(ent.kind, ent.key);
+    renameInput.placeholder = displayName(ent.kind, ent.key);
+    renameOk.disabled = false;
+    renamer.hidden = false;
+    // next to the pointer, kept inside the viewer
+    const pr = pv.getBoundingClientRect();
+    const x = clamp(clientX - pr.left, 4, pv.clientWidth - renamer.offsetWidth - 4), y = clamp(clientY - pr.top, 4, pv.clientHeight - renamer.offsetHeight - 4);
+    renamer.style.left = x + 'px'; renamer.style.top = y + 'px';
+    renameInput.focus(); renameInput.select(); renameInput.scrollLeft = 0;
+  }
+  // a channel (sample or automation) always needs a name of its own; a track or pattern may go back to FL's default
+  renameInput.addEventListener('input', () => { renameOk.disabled = renaming?.kind === 'channel' && !renameInput.value.trim(); }, { signal });
+  renamer.addEventListener('submit', (e) => {
+    e.preventDefault();
+    if (!renaming || renameOk.disabled) return;
+    const { kind, key } = renaming;
+    closeRename();
+    state.setName(kind, key, renameInput.value.trim());
+  }, { signal });
+  renameInput.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); closeRename(); }
+  }, { signal });
+  addEventListener('pointerdown', (e) => { if (renaming && !renamer.contains(e.target)) closeRename(); }, { capture: true, signal });
+  canvas.addEventListener('contextmenu', (e) => {
+    e.preventDefault(); // FL-style: right-click belongs to the viewer, not the browser menu
+    const hit = hitAt(e.clientX, e.clientY);
+    if (hit) openRename(hit, e.clientX, e.clientY);
+  }, { signal });
+  listEl.addEventListener('contextmenu', (e) => {
+    const li = e.target.closest('.pv-item'); if (!li) return;
+    const ent = lists[tab].get(+li.dataset.ref); if (!ent) return;
+    e.preventDefault();
+    openRename({ kind: ent.kind, key: ent.ref }, e.clientX, e.clientY);
   }, { signal });
   pv.addEventListener('keydown', (e) => { if (e.key === 'Escape') clearSelection(); }, { signal });
 
@@ -615,6 +689,6 @@ export function mountViewer(host, model, opts) {
   return {
     destroy() { ac.abort(); unsubscribe(); ro.disconnect(); listRO.disconnect(); pvRO.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rf); host.innerHTML = ''; },
     redraw, refresh, clearSelection,
-    getSelection: () => [...selected.values()],
+    getSelection: () => [...selected.values()].map(withName),
   };
 }
