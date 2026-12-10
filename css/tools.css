@@ -1,6 +1,13 @@
 /* a soft fade at both ends of a scrolling strip, the viewer's border width deep (used with mask-image) */
 :root { --fade: transparent, #000 .6rem, #000 calc(100% - .6rem), transparent; }
-/* fl-colourize page. Uses the theme tokens from styles.css. */
+/* the thumbnail maker's pixel font (Lowres Pixel by IbraCreative, personal-use licence) */
+@font-face {
+  font-family: "Lowres Pixel";
+  src: url("../assets/fonts/LowresPixel-Regular.otf") format("opentype");
+  font-display: block;
+}
+
+/* tools page and fl colourizer page. Uses the theme tokens from styles.css. */
 
 .tool-desktop-only-msg { margin: 3rem 0; text-align: center; font-weight: 400; }
 
@@ -17,25 +24,27 @@
   gap: clamp(1.5rem, 4vh, 3rem);
   margin-bottom: 3rem;
 }
-.tool-divider { align-self: stretch; margin: 0; }
 .tool-top__lead { margin: 0; font-size: clamp(1.2rem, .8rem + 1.5vw, 2.2rem); line-height: 1.3; max-width: 40ch; }
 .tool-top__blurb { margin: 0; align-self: flex-start; text-align: left; text-wrap: balance; font-size: clamp(1.15rem, .5rem + 1.5vw, 2.1rem); line-height: 1.35; max-width: 100%; } /* big enough that it takes two even lines */
-.tool-samples { display: flex; justify-content: center; gap: clamp(1.5rem, 6vw, 6rem); width: 100%; margin-block: clamp(.5rem, 2vh, 1.5rem) clamp(1rem, 4vh, 3rem); } /* space under the lead line and above the divider, on top of the section gap */
+.tool-samples { display: flex; justify-content: center; gap: clamp(1.5rem, 6vw, 6rem); width: 100%; margin-block: clamp(.5rem, 2vh, 1.5rem) clamp(.5rem, 2vh, 1.5rem); } /* space under the lead line, on top of the section gap */
 .tool-sample {
   flex: 0 1 44rem; aspect-ratio: 2.25;
   display: grid; place-items: center;
   background: var(--fill); color: var(--on-ink); font-size: .9rem; font-weight: 400;
 }
 .tool-sample img { width: 100%; height: 100%; object-fit: cover; }
-.tool-top__note { margin: -1.1rem 0 0; align-self: flex-start; text-align: left; font-size: clamp(.62rem, .52rem + .2vw, .76rem); color: var(--purple-light); }
+.tool-top__note { margin: 0; font-style: italic; align-self: flex-start; text-align: left; font-size: clamp(.62rem, .52rem + .2vw, .76rem); color: var(--purple-light); }
+.tool-top__blurb + .tool-top__note { margin-top: -1.1rem; } /* tucked under the blurb it qualifies */
+.tool-inner > .tool-top__note { margin-bottom: 1.5rem; } /* on its own under a page title */
 
 /* ---------- upload row ---------- */
 .tool-app { scroll-margin-top: 2rem; }
 .tool-upload { display: grid; grid-template-columns: auto 1fr 7rem; align-items: start; column-gap: 0; }
 /* the bar starts under the button's right arrow, so the arrow reads as the first of the row */
 .tool-upload__btn { position: relative; z-index: 1; }
-.tool-upload .btn-more { margin-top: 0; }
-.tool-upload .btn-more__plate { font-size: 1.05rem; }
+/* the upload button, and the tools page's buttons to each tool */
+:is(.tool-upload, .tool-top) .btn-more { margin-top: 0; }
+:is(.tool-upload, .tool-top) .btn-more__plate { font-size: 1.05rem; }
 /* three columns: undo / redo on the left, the project name centred on the page, download on the right */
 .tool-dl { display: grid; grid-template-columns: minmax(max-content, 1fr) minmax(0, auto) minmax(max-content, 1fr); align-items: end; margin: 1.5rem 0 0; line-height: 1.2; }
 .tool-dl__end { justify-self: end; display: flex; align-items: flex-end; gap: 1rem; }
@@ -361,3 +370,43 @@
 .pv-rename__ok svg { width: .9rem; height: .9rem; fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
 .pv-rename__ok:disabled { opacity: .4; cursor: not-allowed; }
 .pv-rename__ok:focus-visible { outline: 2px solid var(--purple-light); outline-offset: -2px; }
+
+/* tools page: later tool headings match the page title's size */
+.tool-section-title { margin-top: 5rem; }
+
+/* tools page: the thumbnail samples keep their 16:9 shape instead of the playlist samples' wider crop */
+.tool-samples--thumbs .tool-sample { aspect-ratio: 16 / 9; }
+
+/* ---------- thumbnail maker: the fl colourizer's panel, with the thumbnail as the stage ---------- */
+.thumb-dl-sep { margin-inline: .4rem; color: var(--purple-light); }
+.thumb-dl-msg { margin: .4rem 0 0; text-align: right; } /* a download problem, just under the download links */
+.thumb-slider { gap: .7rem; }
+.thumb-slider__val { flex: none; min-width: 5ch; text-align: right; font-size: .85rem; color: var(--ink); }
+.thumb-keys { font-size: .85rem; color: var(--purple-light); }
+.tool-work.is-full .thumb-keys { margin: .5rem 0 0; padding: .5rem 0 .6rem; }
+/* the stage: the thumbnail, with the viewer's light / dark and full screen buttons in a narrow column on its right.
+   No dashed drop-zone look, except while a picture is dragged over it. A size container, so the frame can fit it */
+.thumb-stage { padding: .6rem; border-style: solid; border-color: transparent; grid-template-columns: minmax(0, 1fr) 1.1rem; grid-template-rows: minmax(0, 1fr); column-gap: .5rem; container-type: size; }
+.thumb-stage.is-dragover { border-style: dashed; }
+.thumb-rail { grid-column: 2; grid-row: 1; align-self: start; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+/* the frame is exactly the thumbnail's size (as big as fits, 16:9); the canvas fills it and the overlays below are
+   placed in percent of it */
+.thumb-frame { grid-column: 1; grid-row: 1; position: relative; width: min(100%, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
+.thumb-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
+.thumb-canvas:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 3px; }
+/* the box around the icon while it is hovered or moved: a thin line in the theme's ink with a halo in the page
+   colour (so it shows on light and dark pictures alike), and eight square handles. Never part of the download */
+.thumb-sel { position: absolute; pointer-events: none; border: 1px solid var(--ink); box-shadow: 0 0 0 1px var(--bg), inset 0 0 0 1px var(--bg); }
+.thumb-sel i { position: absolute; width: 7px; height: 7px; background: var(--purple-light); border: 1px solid var(--bg); transform: translate(-50%, -50%); }
+.thumb-sel i:nth-child(1) { left: 0; top: 0; }
+.thumb-sel i:nth-child(2) { left: 50%; top: 0; }
+.thumb-sel i:nth-child(3) { left: 100%; top: 0; }
+.thumb-sel i:nth-child(4) { left: 100%; top: 50%; }
+.thumb-sel i:nth-child(5) { left: 100%; top: 100%; }
+.thumb-sel i:nth-child(6) { left: 50%; top: 100%; }
+.thumb-sel i:nth-child(7) { left: 0; top: 100%; }
+.thumb-sel i:nth-child(8) { left: 0; top: 50%; }
+/* with no icon yet: a dashed light purple square where one would go. Click it to choose one */
+.thumb-slot { position: absolute; display: grid; place-items: center; padding: 0; background: color-mix(in srgb, var(--purple-light) 12%, transparent); border: 2px dashed var(--purple-light); border-radius: .2rem; color: var(--purple-light); font: inherit; font-size: .85rem; font-style: italic; cursor: pointer; }
+.thumb-slot:is(:hover, :focus-visible) { border-color: var(--ink); color: var(--ink); outline: none; }
+.thumb-sel[hidden], .thumb-slot[hidden] { display: none; }

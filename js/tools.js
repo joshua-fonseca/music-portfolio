@@ -1,10 +1,10 @@
-// fl-colourize page: upload, progress bar, load the project. All client-side.
+// fl colourizer page: upload, progress bar, load the project. All client-side.
 import { parseFLP, writeFLP } from './flp.js';
 import { buildModel, MIN_MAJOR } from './flp-model.js';
 import { applyColours, applyNames } from './flp-recolour.js';
 import { mountViewer } from './playlist-view.js';
 import { createColourState, normaliseHex } from './colour-state.js';
-import { SUN, MOON } from './shell.js';
+import { initViewerTheme, initFullScreen } from './viewer-chrome.js';
 import { planRamp } from './gradient.js';
 import { extractPalette, orderStops } from './palette.js';
 import { createPicker } from './colourpicker.js';
@@ -44,27 +44,10 @@ function fitProjectName() {
 }
 new ResizeObserver(() => fitProjectName()).observe(document.querySelector('.tool-dl'));
 
-// light / dark for the viewer only, remembered between visits. Until it is used the viewer follows the site's theme.
-const VIEWER_THEME_KEY = 'kkura-viewer-theme';
-const viewerBox = document.querySelector('.tool-viewer');
-const siteTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
-const viewerTheme = () => viewerBox.dataset.theme || siteTheme();
-function paintViewerTheme() { // the button is the viewer's (top right corner), so it exists only while a project is open
-  const viewerThemeBtn = $('pv-host').querySelector('.pv-vtheme'); if (!viewerThemeBtn) return;
-  const next = viewerTheme() === 'dark' ? 'light' : 'dark';
-  viewerThemeBtn.innerHTML = next === 'light' ? SUN : MOON;
-  viewerThemeBtn.title = `viewer: switch to ${next} mode`; viewerThemeBtn.setAttribute('aria-label', viewerThemeBtn.title);
-}
-// any theme change, the page's or the viewer's own: the button's icon and the playlist's canvas colours follow
-function themeChanged() { paintViewerTheme(); viewer?.retheme(); }
-function setViewerTheme(t) {
-  viewerBox.dataset.theme = t;
-  try { localStorage.setItem(VIEWER_THEME_KEY, t); } catch { /* private mode */ }
-  themeChanged();
-}
-try { const saved = localStorage.getItem(VIEWER_THEME_KEY); if (saved === 'light' || saved === 'dark') viewerBox.dataset.theme = saved; } catch { /* private mode */ }
-$('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-vtheme')) setViewerTheme(viewerTheme() === 'dark' ? 'light' : 'dark'); });
-new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // the site's own toggle
+// light / dark for the viewer only (its button sits in the viewer's top right corner, so it exists only while a
+// project is open). Any theme change, the page's or the viewer's own, also recolours the playlist's canvas
+const theme = initViewerTheme(document.querySelector('.tool-viewer'), () => $('pv-host').querySelector('.pv-vtheme'), () => viewer?.retheme());
+$('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-vtheme')) theme.toggle(); });
 let viewer = null;
 let colours = null; // colour state of the loaded project
 let unsubscribe = null;
@@ -467,31 +450,16 @@ document.fonts?.ready.then(fitTexts);
 }
 
 // ----- full screen: the viewer and the controls beside it fill the browser window (the button is in the viewer's top-right)
-const FULL_ICON = (d) => `<svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.4"><path d="${d}"/></svg>`;
-const ICON_GROW = FULL_ICON('M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5'), ICON_SHRINK = FULL_ICON('M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5');
-let pageScroll = 0;
-const isFull = () => $('work').classList.contains('is-full');
-function paintFullButton() {
-  const b = $('pv-host').querySelector('.pv-full'); if (!b) return;
-  const label = isFull() ? 'exit full screen (esc)' : 'full screen';
-  b.innerHTML = isFull() ? ICON_SHRINK : ICON_GROW; b.title = label; b.setAttribute('aria-label', label); b.setAttribute('aria-pressed', String(isFull()));
-}
-function setFull(on) {
-  if (on === isFull()) return;
-  if (on) pageScroll = scrollY;
-  $('work').classList.toggle('is-full', on);
-  if (!on) scrollTo({ top: pageScroll, behavior: 'instant' }); // back to where the page was
-  paintFullButton();
-}
-$('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-full')) setFull(!isFull()); });
+const full = initFullScreen($('work'), () => $('pv-host').querySelector('.pv-full'));
+$('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-full')) full.setFull(!full.isFull()); });
 // Escape in full screen: first clears a selection, then (with nothing selected) leaves full screen
 addEventListener('keydown', (e) => {
-  if (e.key !== 'Escape' || !isFull() || e.target.closest?.('.pv-rename')) return; // escape in the rename box only closes that
-  if (viewer?.getSelection().length) viewer.clearSelection(); else setFull(false);
+  if (e.key !== 'Escape' || !full.isFull() || e.target.closest?.('.pv-rename')) return; // escape in the rename box only closes that
+  if (viewer?.getSelection().length) viewer.clearSelection(); else full.setFull(false);
 }, true);
 
 function showStage(state) {
-  if (state !== 'loaded') setFull(false);
+  if (state !== 'loaded') full.setFull(false);
   $('tool').toggleAttribute('data-loaded', state === 'loaded');
   stage.dataset.state = state;
   $('stage-empty').hidden = state !== 'empty';
@@ -536,7 +504,7 @@ async function loadFile(file, { caption = 'successfully uploaded' } = {}) {
   showStage('loaded'); // the host must be visible before it is measured
   colours = createColourState(result.model);
   viewer = mountViewer($('pv-host'), result.model, { state: colours, onSelect: () => { syncPickerToSelection(); syncSelection(); } });
-  paintFullButton(); paintViewerTheme();
+  full.paint(); theme.paint();
   // changes come in fast while the picker is dragged: the left side is repainted at most once a frame
   let paintRaf = 0;
   unsubscribe = colours.subscribe(() => { paintRaf ||= requestAnimationFrame(() => { paintRaf = 0; paintSelection(); }); });

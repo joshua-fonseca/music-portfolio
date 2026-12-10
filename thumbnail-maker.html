@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>thumbnail maker — kkura</title>
+    <meta name="description" content="a free tool to make pixel-font YouTube thumbnails: your background, three lines of text, an arrow and an icon. browser-based.">
+        <link rel="canonical" href="https://kkura.space/thumbnail-maker.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="kkura">
+    <meta property="og:title" content="thumbnail maker — kkura">
+    <meta property="og:description" content="a free tool to make pixel-font YouTube thumbnails: your background, three lines of text, an arrow and an icon. browser-based.">
+    <meta property="og:url" content="https://kkura.space/thumbnail-maker.html">
+    <meta property="og:image" content="https://kkura.space/assets/images/preview-thumbnail-maker.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="the thumbnail maker: text boxes on the left, and a thumbnail reading pump it up, yoasobi - undead in white pixel text with an arrow">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="thumbnail maker — kkura">
+    <meta name="twitter:description" content="a free tool to make pixel-font YouTube thumbnails: your background, three lines of text, an arrow and an icon. browser-based.">
+    <meta name="twitter:image" content="https://kkura.space/assets/images/preview-thumbnail-maker.png">
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/tools.css">
+</head>
+<body data-page="tools">
+    <main>
+        <div class="page">
+            <h1 class="page-title"><span aria-hidden="true">&gt;&gt;&gt; </span>thumbnail maker</h1>
+
+            <div class="tool-inner">
+            <p class="tool-desktop-only-msg" hidden>sorry, this feature is available only on PC</p>
+
+            <section class="tool-app thumb-app" id="tool" aria-label="thumbnail maker">
+                <button type="button" class="tool-dl__link" id="bg-btn">&gt; upload background</button>
+                <input type="file" id="bg-file" accept="image/*" hidden>
+                <p class="tool-upload__note"><span aria-hidden="true">* </span>your images stay on your device. all processing happens in your browser</p>
+
+                <div class="tool-work" id="work">
+                <div class="tool-dl">
+                    <span></span>
+                    <span class="tool-proj is-none">1920 × 1080</span>
+                    <span class="tool-dl__end">
+                        <button type="button" class="tool-dl__link" id="dl-jpg" title="smaller file, fits youtube's thumbnail size limit">&gt;&gt;&gt; download .jpg</button>
+                        <span class="thumb-dl-sep" aria-hidden="true">|</span>
+                        <button type="button" class="tool-dl__link" id="dl-png">&gt;&gt;&gt; download .png</button>
+                    </span>
+                </div>
+
+                <p class="tool-msg is-error thumb-dl-msg" id="dl-msg" role="status" hidden></p>
+                <div class="tool-viewer">
+                    <aside class="tool-side" aria-label="thumbnail controls">
+                        <h2 class="tool-side__h">text</h2>
+                        <div class="tool-field"><label for="t-main">main text:</label><div class="tool-field__row"><input type="text" id="t-main" value="main text" spellcheck="false" autocomplete="off"></div></div>
+                        <div class="tool-field"><label for="t-sub">sub text:</label><div class="tool-field__row"><input type="text" id="t-sub" value="sub text" spellcheck="false" autocomplete="off"></div></div>
+                        <div class="tool-field"><label for="t-red">red text:</label><div class="tool-field__row"><input type="text" id="t-red" value="red sub text" spellcheck="false" autocomplete="off"></div></div>
+                        <button type="button" class="tool-toggle" id="arrow-toggle" aria-pressed="true"><span class="tool-toggle__box" aria-hidden="true"></span><span>arrow beside the main text</span></button>
+                        <hr>
+                        <h2 class="tool-side__h">overlay</h2>
+                        <div class="tool-field"><label for="shade">darkness:</label><div class="tool-field__row thumb-slider"><input type="range" class="sound__volume" id="shade" min="0" max="100" step="1" value="90"><span class="thumb-slider__val" id="shade-val">90%</span></div></div>
+                        <hr>
+                        <h2 class="tool-side__h">icon</h2>
+                        <input type="file" id="icon-file" accept="image/*" hidden>
+                        <div class="tool-btn-row"><button type="button" class="tool-btn" id="icon-btn">choose icon</button><button type="button" class="tool-btn" id="icon-remove" disabled>remove</button></div>
+                        <button type="button" class="tool-btn" id="icon-reset" disabled>reset position</button>
+                        <p class="tool-hint" id="icon-hint">optional. sits beside the red text</p>
+                        <hr>
+                        <button type="button" class="tool-btn tool-btn--danger" id="reset-all">reset all</button>
+                    </aside>
+                    <div class="tool-stage thumb-stage" id="stage">
+                        <div class="thumb-frame">
+                            <canvas class="thumb-canvas" id="canvas" width="1920" height="1080" tabindex="0" role="img" aria-label="thumbnail preview"></canvas>
+                            <button type="button" class="thumb-slot" id="icon-slot" title="choose an icon" hidden>icon</button>
+                            <div class="thumb-sel" id="icon-sel" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                        </div>
+                        <div class="thumb-rail">
+                            <button type="button" class="pv-vtheme" id="view-theme"></button>
+                            <button type="button" class="pv-full" id="view-full"></button>
+                        </div>
+                    </div>
+                </div>
+
+                <p class="tool-keys thumb-keys">drag the icon to move it <span class="tool-keys__sep" aria-hidden="true">|</span> drag its edges to resize <span class="tool-keys__sep" aria-hidden="true">|</span> shift + drag an edge: that side only <span class="tool-keys__sep" aria-hidden="true">|</span> arrow keys nudge it (shift for bigger steps) <span class="tool-keys__sep" aria-hidden="true">|</span> drop an image on the preview to set the background</p>
+                </div>
+            </section>
+            </div>
+        </div>
+    </main>
+    <script type="module" src="js/shell.js"></script>
+    <script type="module" src="js/thumbnail.js"></script>
+</body>
+</html>
