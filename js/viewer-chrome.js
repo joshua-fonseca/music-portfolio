@@ -11,7 +11,7 @@ export function initViewerTheme(box, getButton, onChange = () => {}) {
   function paint() {
     const b = getButton(); if (!b) return;
     const next = current() === 'dark' ? 'light' : 'dark';
-    b.innerHTML = next === 'light' ? SUN : MOON;
+    b.innerHTML = current() === 'dark' ? MOON : SUN; // the mode it is in, like the site's own toggle
     b.title = `viewer: switch to ${next} mode`; b.setAttribute('aria-label', b.title);
   }
   const changed = () => { paint(); onChange(); };

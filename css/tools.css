@@ -383,14 +383,14 @@
 .thumb-slider { gap: .7rem; }
 .thumb-slider__val { flex: none; min-width: 5ch; text-align: right; font-size: .85rem; color: var(--ink); }
 .tool-work.is-full .thumb-keys { margin: .5rem 0 0; padding: .5rem 0 .6rem; }
-/* the stage: the thumbnail, with the viewer's light / dark and full screen buttons in a narrow column on its right.
+/* the stage: the thumbnail, centred, with the viewer's light / dark and full screen buttons in the panel's top-right corner.
    No dashed drop-zone look, except while a picture is dragged over it. A size container, so the frame can fit it */
-.thumb-stage { padding: .6rem; border-style: solid; border-color: transparent; grid-template-columns: minmax(0, 1fr) 1.1rem; grid-template-rows: minmax(0, 1fr); column-gap: .5rem; container-type: size; }
+.thumb-stage { position: relative; padding: .6rem; border-style: solid; border-color: transparent; container-type: size; }
 .thumb-stage.is-dragover { border-style: dashed; }
-.thumb-rail { grid-column: 2; grid-row: 1; align-self: start; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
+.thumb-rail { position: absolute; top: -.2rem; right: -.2rem; width: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* the frame is exactly the thumbnail's size (as big as fits, 16:9); the canvas fills it and the overlays below are
    placed in percent of it */
-.thumb-frame { grid-column: 1; grid-row: 1; position: relative; width: min(100%, 100cqh * 16 / 9); aspect-ratio: 16 / 9; }
+.thumb-frame { position: relative; width: min(100cqw - 2.6rem, 100cqh * 16 / 9); aspect-ratio: 16 / 9; } /* clear of the buttons on both sides, so it stays centred */
 .thumb-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .thumb-canvas:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 3px; }
 /* the box around the icon while it is hovered or moved: a thin line in the theme's ink with a halo in the page
