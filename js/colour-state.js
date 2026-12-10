@@ -71,6 +71,7 @@ export function createColourState(model) {
   // a colour goes back only where the file had one to begin with (a rename alone must not add a colour)
   const hasColour = (e) => cur[e.kind].has(e.key);
   const colourBack = (e) => ({ field: 'colour', kind: e.kind, key: e.key, value: orig[e.kind].get(e.key) });
+  const nameBack = (e) => ({ field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' });
   // every change (colour or name) goes through here: [{ field, kind, key, value }]
   function apply(list, group) {
     const done = [];
@@ -102,16 +103,13 @@ export function createColourState(model) {
     undoCount: () => past.length,
     redoCount: () => future.length,
     nameChanged: (kind, k) => (nameCur[kind].get(k) ?? '') !== (nameOrig[kind].get(k) ?? ''),
-    // back to the file, each as one undo step: the colours, the names, or both
+    // back to the file, each as one undo step: the colours, or the names
     resetColours(entries) { apply(entries.filter(hasColour).map(colourBack)); },
-    resetNames(entries) { apply(entries.map((e) => ({ field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' }))); },
-    reset(entries) {
-      apply(entries.flatMap((e) => [...(hasColour(e) ? [colourBack(e)] : []), { field: 'name', kind: e.kind, key: e.key, value: nameOrig[e.kind].get(e.key) ?? '' }]));
-    },
+    resetNames(entries) { apply(entries.map(nameBack)); },
     resetAll() {
       const all = [];
       for (const kind of KINDS) for (const k of allKeys(kind)) all.push({ kind, key: k });
-      api.reset(all);
+      apply([...all.filter(hasColour).map(colourBack), ...all.map(nameBack)]); // one undo step
     },
 
     // how many items differ from the file

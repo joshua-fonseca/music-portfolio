@@ -4,6 +4,7 @@ import { buildModel, MIN_MAJOR } from './flp-model.js';
 import { applyColours, applyNames } from './flp-recolour.js';
 import { mountViewer } from './playlist-view.js';
 import { createColourState, normaliseHex } from './colour-state.js';
+import { SUN, MOON } from './shell.js';
 import { planRamp } from './gradient.js';
 import { extractPalette, orderStops } from './palette.js';
 import { createPicker } from './colourpicker.js';
@@ -15,16 +16,21 @@ const SHOW_MS = 500; // minimum time the bar takes to fill, even when loading is
 const MAX_FLP_BYTES = 200 * 1024 * 1024; // the biggest real project seen was 47 MB
 const MAX_IMAGE_BYTES = 30 * 1024 * 1024;
 let project = null; // { name, buf, model }
+const baseName = (fileName) => fileName.replace(/\.flp$/i, '');
 // "project name:" above the viewer: the uploaded file's name without .flp, or n/a (greyed) when there is none
 function showProjectName() {
-  const el = document.getElementById('proj-name'), name = project?.name.replace(/\.flp$/i, '') || '';
+  const el = document.getElementById('proj-name'), name = project ? baseName(project.name) : '';
   el.textContent = name || 'n/a'; el.title = name;
   el.closest('.tool-proj').classList.toggle('is-none', !name);
   fitProjectName();
 }
+let fitKey = '';
 // a line wider than its space scrolls leftwards for ever (about 50px a second); re-checked whenever the row is resized
 function fitProjectName() {
   const box = document.querySelector('.tool-proj'), clip = box.querySelector('.tool-proj__clip'), track = clip.firstElementChild;
+  const key = clip.clientWidth + '|' + track.firstElementChild.textContent; // the room and the text: nothing else matters
+  if (key === fitKey) return; // unchanged, so the ticker keeps running where it is
+  fitKey = key;
   track.querySelectorAll('[data-copy]').forEach((c) => c.remove());
   box.classList.remove('is-scrolling');
   const item = track.firstElementChild, w = item.getBoundingClientRect().width;
@@ -40,26 +46,25 @@ new ResizeObserver(() => fitProjectName()).observe(document.querySelector('.tool
 
 // light / dark for the viewer only, remembered between visits. Until it is used the viewer follows the site's theme.
 const VIEWER_THEME_KEY = 'kkura-viewer-theme';
-const SUN_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><circle cx="12" cy="12" r="4.5"/><g stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 1.5v3M12 19.5v3M1.5 12h3M19.5 12h3M4.6 4.6l2.1 2.1M17.3 17.3l2.1 2.1M4.6 19.4l2.1-2.1M17.3 6.7l2.1-2.1"/></g></svg>';
-const MOON_ICON = '<svg viewBox="0 0 24 24" aria-hidden="true" fill="currentColor"><path d="M20.5 14.6A8.6 8.6 0 0 1 9.4 3.5a8.6 8.6 0 1 0 11.1 11.1z"/></svg>';
 const viewerBox = document.querySelector('.tool-viewer');
 const siteTheme = () => (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
 const viewerTheme = () => viewerBox.dataset.theme || siteTheme();
 function paintViewerTheme() { // the button is the viewer's (top right corner), so it exists only while a project is open
   const viewerThemeBtn = $('pv-host').querySelector('.pv-vtheme'); if (!viewerThemeBtn) return;
   const next = viewerTheme() === 'dark' ? 'light' : 'dark';
-  viewerThemeBtn.innerHTML = next === 'light' ? SUN_ICON : MOON_ICON;
+  viewerThemeBtn.innerHTML = next === 'light' ? SUN : MOON;
   viewerThemeBtn.title = `viewer: switch to ${next} mode`; viewerThemeBtn.setAttribute('aria-label', viewerThemeBtn.title);
 }
+// any theme change, the page's or the viewer's own: the button's icon and the playlist's canvas colours follow
+function themeChanged() { paintViewerTheme(); viewer?.retheme(); }
 function setViewerTheme(t) {
-  if (t) viewerBox.dataset.theme = t; else delete viewerBox.dataset.theme;
-  try { if (t) localStorage.setItem(VIEWER_THEME_KEY, t); else localStorage.removeItem(VIEWER_THEME_KEY); } catch { /* private mode */ }
-  paintViewerTheme();
+  viewerBox.dataset.theme = t;
+  try { localStorage.setItem(VIEWER_THEME_KEY, t); } catch { /* private mode */ }
+  themeChanged();
 }
 try { const saved = localStorage.getItem(VIEWER_THEME_KEY); if (saved === 'light' || saved === 'dark') viewerBox.dataset.theme = saved; } catch { /* private mode */ }
-paintViewerTheme();
 $('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-vtheme')) setViewerTheme(viewerTheme() === 'dark' ? 'light' : 'dark'); });
-new MutationObserver(paintViewerTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // the site's own toggle
+new MutationObserver(themeChanged).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // the site's own toggle
 let viewer = null;
 let colours = null; // colour state of the loaded project
 let unsubscribe = null;
@@ -128,8 +133,8 @@ function paintSelection() {
   syncButtons();
 }
 // the download button: only when something differs from the file
-function syncDownload() {
-  const b = $('download-btn'), n = colours ? colours.changeCount() : 0;
+function syncDownload(n = colours ? colours.changeCount() : 0) {
+  const b = $('download-btn');
   b.disabled = !n;
   b.title = n ? `save a new .flp with ${n} change${n === 1 ? '' : 's'}` : 'change a colour or name first';
 }
@@ -155,10 +160,11 @@ addEventListener('keydown', (e) => {
 function syncButtons() {
   const sel = viewer?.getSelection() || [];
   btn.deselect.disabled = !sel.length;
-  btn.reset.disabled = !targets().some((s) => colours.colourChanged(s.kind, s.key));
-  btn.resetName.disabled = !targets().some((s) => colours.nameChanged(s.kind, s.key));
-  btn.resetAll.disabled = !colours.changeCount();
-  syncDownload(); syncHistory();
+  const t = targets(), changes = colours.changeCount();
+  btn.reset.disabled = !t.some((s) => colours.colourChanged(s.kind, s.key));
+  btn.resetName.disabled = !t.some((s) => colours.nameChanged(s.kind, s.key));
+  btn.resetAll.disabled = !changes;
+  syncDownload(changes); syncHistory();
   if (btn.resetAll.disabled) cancelResetAll();
 }
 // the picker shows the colour of the last thing picked
@@ -491,7 +497,7 @@ function showStage(state) {
   $('pv-host').hidden = state !== 'loaded';
 }
 
-async function loadFile(file) {
+async function loadFile(file, { caption = 'successfully uploaded' } = {}) {
   if (!file) return;
   setCaption('');
   setProgress(0);
@@ -524,13 +530,15 @@ async function loadFile(file) {
     return;
   }
   project = result; showProjectName();
-  setCaption('successfully uploaded');
+  setCaption(caption);
   viewer?.destroy(); resetControls();
   showStage('loaded'); // the host must be visible before it is measured
   colours = createColourState(result.model);
   viewer = mountViewer($('pv-host'), result.model, { state: colours, onSelect: () => { syncPickerToSelection(); syncSelection(); } });
   paintFullButton(); paintViewerTheme();
-  unsubscribe = colours.subscribe(paintSelection);
+  // changes come in fast while the picker is dragged: the left side is repainted at most once a frame
+  let paintRaf = 0;
+  unsubscribe = colours.subscribe(() => { paintRaf ||= requestAnimationFrame(() => { paintRaf = 0; paintSelection(); }); });
   picker.setEnabled(true);
   const [from, to] = defaultRange(result.model);
   gradEls.forEach((el) => { el.disabled = false; });
@@ -555,7 +563,7 @@ function saveCopy() {
   const blob = new Blob([writeFLP(parsed)], { type: 'application/octet-stream' });
   const a = document.createElement('a');
   a.href = URL.createObjectURL(blob);
-  a.download = project.name.replace(/\.flp$/i, '') + ' (recoloured).flp';
+  a.download = baseName(project.name) + ' (recoloured).flp';
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 10000);
   setCaption(left ? `saved. ${left} change${left === 1 ? '' : 's'} had nowhere to go in the file and kept FL’s default` : 'saved a new copy. your original is untouched');
@@ -569,8 +577,7 @@ $('sample-btn').addEventListener('click', async () => {
   try {
     const res = await fetch('assets/samples/bang-bang-bang.flp');
     if (!res.ok) throw new Error(res.status);
-    await loadFile(new File([await res.blob()], 'Bang Bang Bang (sample).flp'));
-    if (project?.name === 'Bang Bang Bang (sample).flp') setCaption('loaded a sample project');
+    await loadFile(new File([await res.blob()], 'Bang Bang Bang (sample).flp'), { caption: 'loaded a sample project' });
   } catch {
     setCaption('couldn’t load the sample project. try again in a moment', true);
   } finally { b.disabled = false; }

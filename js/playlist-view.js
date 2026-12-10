@@ -145,12 +145,12 @@ export function mountViewer(host, model, opts) {
   const selected = new Map(); // "kind:key" -> { kind, key, type, name }, in the order they were picked
   const selKey = (kind, key) => `${kind}:${key}`;
   const isSel = (kind, key) => selected.has(selKey(kind, key));
-  const entityOf = (it) => ({ kind: entityKind(it), key: it.ref, type: kindOf(it), name: nameOf(it) });
-  const trackEntity = (n) => ({ kind: 'track', key: n, type: 'track', name: displayName('track', n) });
-  const withName = (ent) => ({ ...ent, name: displayName(ent.kind, ent.key) }); // the name as it is now, after any rename
+  const entityOf = (it) => ({ kind: entityKind(it), key: it.ref, type: kindOf(it) });
+  const trackEntity = (n) => ({ kind: 'track', key: n, type: 'track' });
+  const withName = (ent) => ({ ...ent, name: displayName(ent.kind, ent.key) }); // names are looked up when read, so a rename shows
   function changeSelection(fn) {
     fn();
-    onSelect([...selected.values()].map(withName));
+    onSelect();
     refresh();
   }
   function select(ent, additive) {
@@ -265,17 +265,13 @@ export function mountViewer(host, model, opts) {
 
   // ----- resizable list panel: drag the handle, or focus it and use the arrow keys
   const pv = $('.pv'), handle = $('.pv-resize');
-  // the canvas colours come from the --pv-* variables in tools.css, so the viewer follows the site's light / dark theme
+  // the canvas colours come from the --pv-* variables in tools.css, so the viewer follows the light / dark theme
+  // (the page calls retheme() when it changes)
   const readPal = () => {
     const cs = getComputedStyle(pv), v = (n) => cs.getPropertyValue('--pv-' + n).trim();
     return { bg: v('bg'), grid: v('panel'), gridAlt: v('panel-alt'), line: v('line'), lineStrong: v('line-strong'), ruler: v('ruler'), markFill: v('mark-fill'), markLine: v('mark-line') };
   };
   let pal = readPal();
-  const themeWatch = new MutationObserver(() => { pal = readPal(); refresh(); });
-  themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
-  const themed = host.closest('.tool-viewer'); // the viewer can also be switched on its own
-  if (themed) themeWatch.observe(themed, { attributes: true, attributeFilter: ['data-theme'] });
-  signal.addEventListener('abort', () => themeWatch.disconnect());
   const MIN_LIST = 112;
   let listW = clamp(Math.round(pv.clientWidth * 0.34), MIN_LIST, 168); // roomy on wide screens, slimmer when the window is narrow
   let wantedW = listW; // the width last chosen, kept for when there is room for it again
@@ -698,5 +694,6 @@ export function mountViewer(host, model, opts) {
     destroy() { ac.abort(); unsubscribe(); ro.disconnect(); listRO.disconnect(); pvRO.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rf); host.innerHTML = ''; },
     redraw, refresh, clearSelection,
     getSelection: () => [...selected.values()].map(withName),
+    retheme() { pal = readPal(); refresh(); }, // the theme changed: read the canvas colours again
   };
 }
