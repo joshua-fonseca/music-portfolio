@@ -160,6 +160,14 @@
 .tool-seg button:disabled { cursor: default; opacity: .55; }
 .tool-seg:has(button:disabled) { opacity: .6; }
 .tool-seg--small button { font-size: .75rem; padding: .25rem .2rem; }
+/* the pointed switch: points on both ends, --tip deep. The lit option is the lighter purple, the rest sits on the darker one */
+.tool-seg--arrow { --tip: .75rem; background: var(--seg-track); }
+.tool-seg--arrow.tool-seg--small { --tip: .5rem; }
+.tool-seg--arrow::before { display: none; }
+.tool-seg--arrow, .tool-seg--arrow .tool-seg__thumb { border-radius: 0; clip-path: polygon(0 50%, var(--tip) 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, var(--tip) 100%); }
+.tool-seg--arrow .tool-seg__thumb { background: var(--seg-lit); }
+.tool-seg--arrow button { color: var(--seg-track-ink); border-radius: 0; }
+.tool-seg--arrow button[aria-checked="true"] { color: var(--seg-lit-ink); }
 /* the switch keeps its short slide even with reduced motion: it moves a few px and shows which option is on */
 .tool-swatches { position: relative; display: flex; gap: .3rem; min-height: 2.1rem; }
 .tool-swatch { flex: 1; min-width: 0; height: 2.1rem; border: 1px solid var(--rule-soft); cursor: grab; position: relative; touch-action: none; user-select: none; }
@@ -274,11 +282,13 @@
   --pv-bg: #dfe5ea; --pv-panel: #f7f9fb; --pv-panel-alt: #eef2f5; --pv-line: #d6dde2; --pv-line-strong: #b9c2c8; --pv-raised: #c9d1d7;
   --pv-muted: #68667b; --pv-ruler: #68667b; --pv-text: #34333e; --pv-hi: #34333e; --pv-thumb: #a9aebb; --pv-thumb-hover: #68667b; --pv-notch: #68667b;
   --pv-select: #c6c3d6; --pv-mark-fill: rgba(52, 51, 62, .1); --pv-mark-line: rgba(52, 51, 62, .75); --pv-shadow: rgba(20, 20, 28, .25);
+  --seg-track: #34333e; --seg-track-ink: #fff; --seg-lit: #68667b; --seg-lit-ink: #fff; /* the pointed switches: the theme's main purple behind, its lighter purple (the hover colour) for the lit option */
 }
 [data-theme="dark"] {
   --pv-bg: #1e1a22; --pv-panel: #29252d; --pv-panel-alt: #2e2932; --pv-line: #3b3542; --pv-line-strong: #4b4552; --pv-raised: #3b3542;
   --pv-muted: #908699; --pv-ruler: #b7acc4; --pv-text: #ddd; --pv-hi: #fff; --pv-thumb: #6f677d; --pv-thumb-hover: #908699; --pv-notch: #dad2e6;
   --pv-select: #5c5266; --pv-mark-fill: rgba(255, 255, 255, .12); --pv-mark-line: rgba(255, 255, 255, .85); --pv-shadow: rgba(0, 0, 0, .6);
+  --seg-track: #3b3542; --seg-track-ink: #fff; --seg-lit: #908699; --seg-lit-ink: #1d1a1d;
 }
 .pv { background: var(--pv-bg); border-radius: .4rem; --pv-pad: .6rem; padding: var(--pv-pad); --pv-list-w: 10.5rem; position: relative; display: grid; grid-template-columns: var(--pv-list-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: .6rem; height: var(--tool-h); color: var(--pv-text); font-size: .8rem; }
 .pv-list { display: flex; flex-direction: column; min-height: 0; background: var(--pv-panel); border-radius: .2rem; overflow: hidden; }
@@ -387,10 +397,13 @@
    A size container, so the frame can fit it. The frame has the dashed drop-area line (like the fl colourizer's),
    which lights up while a picture is dragged onto the page */
 .thumb-stage { position: relative; padding: .9rem .6rem .6rem; border: 2px solid transparent; container-type: size; }
+/* background fit: one line just under the dashed line, centred on the picture. It floats, so the picture stays centred */
+.thumb-fit { position: absolute; left: 50%; top: calc(100% + .45rem + 2px + .55rem); transform: translateX(-50%); display: flex; align-items: center; gap: .7rem; font-size: .85rem; color: var(--purple-light); width: max-content; max-width: 100cqw; flex-wrap: wrap; justify-content: center; }
+.thumb-fit .tool-seg button { padding-inline: 1.4rem; } /* room either side, as in the paste bar's switch */
 .thumb-rail { position: absolute; top: -.2rem; right: -.2rem; width: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* the frame is exactly the thumbnail's size (as big as fits, 16:9); the canvas fills it and the overlays below are
    placed in percent of it */
-.thumb-frame { position: relative; width: min(100cqw - 2.6rem, 100cqh * 16 / 9); aspect-ratio: 16 / 9; outline: 2px dashed var(--rule-soft); outline-offset: .45rem; } /* clear of the buttons on both sides, so it stays centred. The dashed line sits just outside the picture */
+.thumb-frame { position: relative; width: min(100cqw - 2.6rem, (100cqh - 4.4rem) * 16 / 9); aspect-ratio: 16 / 9; outline: 2px dashed var(--rule-soft); outline-offset: .45rem; } /* clear of the buttons on both sides, so it stays centred, and of the fit switch under it. The dashed line sits just outside the picture */
 .thumb-frame.is-dragover { outline-color: var(--ink); }
 /* the export size, centred on the dashed line above the picture, which breaks around it */
 .thumb-size { position: absolute; left: 50%; top: calc(-.45rem - 1px); transform: translate(-50%, -50%); padding: 0 .5rem; background: var(--pv-bg); font-size: .8rem; line-height: 1; color: var(--purple-light); white-space: nowrap; pointer-events: none; }
@@ -425,7 +438,24 @@
 .thumb-app .tool-field__row input[type="text"] { border-radius: .3rem; } /* the text boxes, slightly rounded (not the fl colourizer's) */
 .thumb-row input { flex: 1; min-width: 0; font-size: .85rem; border-radius: .3rem; }
 .thumb-row .tool-btn { font-size: .8rem; padding: .35rem .75rem; }
+/* the link box and its button share a row; their shapes are in the paste-row block below */
+.thumb-join { display: flex; flex: 1; min-width: 0; }
+.thumb-row .tool-seg { flex: none; align-self: stretch; }
+.thumb-join .tool-btn { background: var(--seg-track); color: var(--seg-track-ink); } /* the colours of an unselected switch option */
+.thumb-join .tool-btn:is(:hover, :focus-visible) { background: var(--seg-lit); color: var(--seg-lit-ink); } /* the lighter purple on hover, like the other buttons */
 .thumb-msg { margin: .5rem 0 0; text-align: left; min-height: 0; }
 .thumb-yt__sizes { margin: .6rem 0 0; font-size: .9rem; font-style: italic; color: var(--purple-light); }
 .thumb-yt__sizes .tool-dl__link { font-style: normal; font-size: .9rem; }
-.thumb-row .tool-seg button { padding: .35rem .9rem; font-size: .8rem; } /* the shared switch, a little roomier here */
+.thumb-row .tool-seg button { padding: .35rem 1.4rem; font-size: .8rem; } /* room either side, so "bg" and "icon" are the same length */
+
+/* paste and youtube rows: the link box points right and its button sits just past the point. clip-path cuts the shape, so
+   the outline is drawn by stacked drop-shadows on the row instead of borders */
+:is(#src-paste, #src-yt) .thumb-row { --tip: .75rem; gap: 0; filter: drop-shadow(.5px 0 0 var(--rule-soft)) drop-shadow(-.5px 0 0 var(--rule-soft)) drop-shadow(0 .5px 0 var(--rule-soft)) drop-shadow(0 -.5px 0 var(--rule-soft)); }
+#paste-target { --tip: .75rem; } /* the link box's notch follows this point */
+:is(#src-paste, #src-yt) .thumb-join :is(input, .tool-btn) { border: 0; border-radius: 0; }
+:is(#src-paste, #src-yt) .thumb-join input { clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%, var(--tip) 50%); margin-left: calc(3px - var(--tip)); padding: .3rem calc(.5rem + var(--tip)); }
+#src-yt .thumb-join input { clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%); margin-left: 0; padding-left: .6rem; } /* no switch before it: straight on the left */
+:is(#src-paste, #src-yt) .thumb-join .tool-btn { border-radius: 999px; margin-left: .5rem; padding: .35rem .9rem; } /* a plain pill */
+:is(#src-paste, #src-yt) .thumb-join input:focus-visible,
+:is(#src-paste, #src-yt) .thumb-join .tool-btn:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--ink); }
+:is(#src-paste, #src-yt) .thumb-join .tool-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--seg-track-ink); }

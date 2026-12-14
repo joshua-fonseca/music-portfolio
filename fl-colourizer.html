@@ -80,7 +80,7 @@
                         <div class="tool-btn-row"><button type="button" class="tool-btn" id="btn-reset" disabled><span>reset colour</span><span class="tool-btn__sub" hidden>(all in track)</span></button><button type="button" class="tool-btn" id="btn-reset-name" disabled><span>reset name</span><span class="tool-btn__sub" hidden>(all in track)</span></button></div>
                         <hr>
                         <h2 class="tool-side__h">gradient builder</h2>
-                        <div class="tool-seg" id="g-mode" role="radiogroup" aria-label="where the gradient colours come from" style="--n:2;--i:0">
+                        <div class="tool-seg tool-seg--arrow" id="g-mode" role="radiogroup" aria-label="where the gradient colours come from" style="--n:2;--i:0">
                             <span class="tool-seg__thumb" aria-hidden="true"></span>
                             <button type="button" role="radio" aria-checked="true" data-value="two" disabled>two colours</button>
                             <button type="button" role="radio" aria-checked="false" data-value="image" disabled>from image</button>
@@ -94,7 +94,7 @@
                             <button type="button" class="tool-btn" id="g-img-btn" disabled>choose image</button>
                             <div class="tool-field tool-field--range"><label for="g-count">colours to pick:</label><span><input type="number" id="g-count" min="2" max="8" step="1" value="5" disabled></span></div>
                             <div class="tool-field"><span id="g-order-label">order:</span>
-                                <div class="tool-seg tool-seg--small" id="g-order" role="radiogroup" aria-labelledby="g-order-label" style="--n:3;--i:0">
+                                <div class="tool-seg tool-seg--small tool-seg--arrow" id="g-order" role="radiogroup" aria-labelledby="g-order-label" style="--n:3;--i:0">
                                     <span class="tool-seg__thumb" aria-hidden="true"></span>
                                     <button type="button" role="radio" aria-checked="true" data-value="dark-light" disabled>dark first</button>
                                     <button type="button" role="radio" aria-checked="false" data-value="light-dark" disabled>light first</button>

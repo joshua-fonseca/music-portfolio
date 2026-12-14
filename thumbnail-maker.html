@@ -42,23 +42,27 @@
 
                 <div class="thumb-src" id="src-yt" hidden>
                     <div class="thumb-row">
-                        <input type="text" id="yt-link" placeholder="paste a youtube link" aria-label="youtube video link" spellcheck="false" autocomplete="off">
-                        <button type="button" class="tool-btn" id="yt-check">check sizes</button>
+                        <div class="thumb-join">
+                            <input type="text" id="yt-link" placeholder="paste a youtube link" aria-label="youtube video link" spellcheck="false" autocomplete="off">
+                            <button type="button" class="tool-btn" id="yt-check">check sizes</button>
+                        </div>
                     </div>
                     <p class="thumb-yt__sizes" id="yt-sizes" hidden>choose a resolution to use: <span id="yt-list"></span></p>
                 </div>
 
                 <div class="thumb-src" id="src-paste" hidden>
                     <div class="thumb-row">
-                        <input type="text" id="paste-link" placeholder="paste an image link" aria-label="image link" spellcheck="false" autocomplete="off">
-                        <div class="tool-seg tool-seg--small" id="paste-target" role="radiogroup" aria-label="use the image as" style="--n:2;--i:0">
+                        <div class="tool-seg tool-seg--small tool-seg--arrow" id="paste-target" role="radiogroup" aria-label="use the image as" style="--n:2;--i:0">
                             <span class="tool-seg__thumb" aria-hidden="true"></span>
-                            <button type="button" role="radio" aria-checked="true" data-value="bg">background</button>
+                            <button type="button" role="radio" aria-checked="true" data-value="bg" aria-label="background" title="background">bg</button>
                             <button type="button" role="radio" aria-checked="false" data-value="icon">icon</button>
                         </div>
-                        <button type="button" class="tool-btn" id="paste-use">use link</button>
+                        <div class="thumb-join">
+                            <input type="text" id="paste-link" placeholder="paste an image link" aria-label="image link" spellcheck="false" autocomplete="off">
+                            <button type="button" class="tool-btn" id="paste-use">use link</button>
+                        </div>
                     </div>
-                    <p class="tool-upload__note"><span aria-hidden="true">* </span>or copy any image (right click, copy image) and press ctrl + v on this page. it goes where the switch says, or on the icon if your mouse is over it</p>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>a pasted link loads at once; a typed one needs the button (or enter). or copy any image and press ctrl + v on this page: it goes where the switch says, or on the icon if your mouse is over it</p>
                 </div>
 
                 <p class="tool-msg thumb-msg" id="src-msg" role="status" hidden></p>
@@ -97,6 +101,14 @@
                     <div class="tool-stage thumb-stage" id="stage">
                         <div class="thumb-frame">
                             <span class="thumb-size">1920 × 1080</span>
+                            <div class="thumb-fit">
+                                <span id="fit-label">background fit</span>
+                                <div class="tool-seg tool-seg--small tool-seg--arrow" id="fit-seg" role="radiogroup" aria-labelledby="fit-label" style="--n:2;--i:0">
+                                    <span class="tool-seg__thumb" aria-hidden="true"></span>
+                                    <button type="button" role="radio" aria-checked="true" data-value="crop" title="fills the thumbnail and trims the edges">crop</button>
+                                    <button type="button" role="radio" aria-checked="false" data-value="fit" title="stretches the picture to the thumbnail's shape">fit</button>
+                                </div>
+                            </div>
                             <canvas class="thumb-canvas" id="canvas" width="1920" height="1080" tabindex="0" role="img" aria-label="thumbnail preview"></canvas>
                             <button type="button" class="thumb-slot" id="icon-slot" title="choose an icon" hidden>icon</button>
                             <div class="thumb-sel" id="icon-sel" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>

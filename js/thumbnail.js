@@ -30,7 +30,7 @@ const SHADE = { x0: 1217, y0: -78, x1: 1925, y1: 343, stops: [[0, 1], [1, 0.05 /
 const arrowImg = new Image();
 arrowImg.src = 'assets/images/tools/arrow.png';
 
-const DEFAULTS = { main: 'main text', sub: 'sub text', red: 'red sub text', arrow: true, shade: 90 };
+const DEFAULTS = { main: 'main text', sub: 'sub text', red: 'red sub text', arrow: true, shade: 90, fit: 'crop' };
 const ICON_H = 240; // a new icon's height; its width follows the picture's shape
 
 const canvas = $('canvas'), ctx = canvas.getContext('2d'), viewFrame = document.querySelector('.thumb-frame');
@@ -66,8 +66,12 @@ const base = Object.assign(document.createElement('canvas'), { width: W, height:
 function paintBase() {
   bctx.fillStyle = '#5a5266'; bctx.fillRect(0, 0, W, H); // solid underneath, so a picture with see-through parts can't show the one before it
   if (state.bg) {
-    const img = state.bg, s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
-    bctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); // cover: fill the frame, cropping the overflow
+    const img = state.bg;
+    if (fitSeg.value() === 'fit') bctx.drawImage(img, 0, 0, W, H); // fit: stretched or squeezed to the thumbnail's shape
+    else { // crop: fill the frame keeping the picture's shape, trimming the overflow
+      const s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
+      bctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h);
+    }
   }
   const a = +shade.value / 100;
   if (a > 0) {
@@ -102,7 +106,7 @@ const drawSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame
 // ----- the text and settings are remembered between visits (the images are not: they stay on the page only)
 const SAVE_KEY = 'kkura-thumbnail';
 function saveSettings() {
-  const s = { main: inputs.main.value, sub: inputs.sub.value, red: inputs.red.value, arrow: arrowOn(), shade: +shade.value };
+  const s = { main: inputs.main.value, sub: inputs.sub.value, red: inputs.red.value, arrow: arrowOn(), shade: +shade.value, fit: fitSeg.value() };
   try { localStorage.setItem(SAVE_KEY, JSON.stringify(s)); } catch { /* private mode or storage full */ }
 }
 // fill the controls from saved settings or the defaults (anything missing or the wrong type is left as it is)
@@ -110,6 +114,7 @@ function applySettings(s) {
   for (const k of ['main', 'sub', 'red']) if (typeof s[k] === 'string') inputs[k].value = s[k];
   if (typeof s.arrow === 'boolean') arrowToggle.setAttribute('aria-pressed', String(s.arrow));
   if (Number.isFinite(s.shade)) shade.value = s.shade;
+  if (s.fit === 'crop' || s.fit === 'fit') fitSeg.set(s.fit);
   paintShade();
 }
 function restoreSettings() {
@@ -122,6 +127,7 @@ function paintShade() { shade.style.setProperty('--pct', `${shade.value}%`); $('
 // a settings change: redraw, and remember it for the next visit (moving the icon only redraws)
 const changed = () => { draw(); saveSettings(); };
 shade.addEventListener('input', () => { paintShade(); paintBase(); changed(); });
+const fitSeg = seg($('fit-seg'), () => { paintBase(); changed(); });
 Object.values(inputs).forEach((el) => el.addEventListener('input', changed));
 arrowToggle.addEventListener('click', () => { arrowToggle.setAttribute('aria-pressed', String(!arrowOn())); changed(); });
 
@@ -167,8 +173,8 @@ function asUrl(text) {
 }
 // the video id out of a YouTube link, or the 11 character id on its own
 const videoId = (text) => { text = text.trim(); return /^[\w-]{11}$/.test(text) ? text : youtubeId(asUrl(text)?.href); };
-// every size YouTube keeps of a thumbnail, biggest first. The 4:3 ones carry black bars top and bottom, which the
-// background's cover fit crops off again
+// every size YouTube keeps of a thumbnail, biggest first. The 4:3 ones carry black bars top and bottom: the
+// 'crop' background fit trims them off again, 'fit' stretches them in with the picture
 const YT_SIZES = ['maxresdefault', 'sddefault', 'hqdefault', 'mqdefault', 'default'];
 // loads one size to learn whether it exists and how big it is (null if not). YouTube answers a missing video or size
 // with a 404 that still carries a 120 × 90 grey stand-in, which an <img> loads happily. So every size but the smallest
@@ -222,7 +228,7 @@ $('yt-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') checkSi
 
 // ----- a link to any image, or an image pasted from the clipboard (copy image, then ctrl + v). Many sites don't let other
 // pages read their images, so a link can fail where a paste always works. The switch says what it becomes
-const useAs = seg($('paste-target'), () => {});
+const useAs = seg($('paste-target'));
 function useLink() {
   const text = $('paste-link').value.trim();
   if (!text) { msg('paste an image link first', true); return; }
@@ -233,13 +239,23 @@ function useLink() {
     : err.message === 'status' ? "couldn't load that link" : "that link isn't an image");
 }
 $('paste-use').addEventListener('click', useLink);
-$('paste-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') useLink(); });
+$('paste-link').addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) useLink(); }); // not while an input method is still composing
 let pointerX = -1, pointerY = -1; // where the mouse last was, to tell whether a paste is meant for the icon
 addEventListener('pointermove', (e) => { pointerX = e.clientX; pointerY = e.clientY; }, { passive: true });
 addEventListener('paste', async (e) => {
   const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
-  if (!file) return; // plain text pastes go to whatever box is focused
+  if (!file) { // plain text goes to whatever box is focused; a link pasted into the link box loads at once
+    if (e.target === $('paste-link') && asUrl((e.clipboardData?.getData('text') || '').trim())) {
+      e.target.select(); // the pasted link replaces what was there, instead of gluing onto it
+      setTimeout(useLink, 0); // after the text has landed in the box
+    }
+    return;
+  }
   e.preventDefault();
+  // a copied image carries where it came from: show that link in the box, on its own tab so it can be seen
+  const html = new DOMParser().parseFromString(e.clipboardData.getData('text/html'), 'text/html').querySelector('img')?.getAttribute('src'), text = e.clipboardData.getData('text').trim();
+  const link = [html, text].find((l) => l && /^https?:\/\//i.test(l) && asUrl(l));
+  setMode('paste'); if (link) $('paste-link').value = link;
   const key = overIcon({ clientX: pointerX, clientY: pointerY }) ? 'icon' : useAs.value(); // the switch, unless the mouse is on the icon
   const ok = await SETTERS[key](file);
   if (ok !== null) msg(ok ? `pasted image set as the ${LABEL[key]}` : "couldn't use that image", !ok);
