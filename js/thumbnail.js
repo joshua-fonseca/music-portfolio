@@ -343,6 +343,7 @@ canvas.addEventListener('pointerdown', (e) => {
   drag = { id: e.pointerId, p0: p, box: iconRect(), handle: t.handle || null };
   try { canvas.setPointerCapture(e.pointerId); } catch { /* pointer already gone */ }
   canvas.style.cursor = drag.handle ? CURSOR[drag.handle] : 'grabbing'; e.preventDefault();
+  canvas.focus({ preventScroll: true }); // preventDefault above also stops the click focusing the canvas, and the arrow keys nudge only while it has focus
   setSel('drag', true);
 });
 canvas.addEventListener('pointermove', (e) => {
