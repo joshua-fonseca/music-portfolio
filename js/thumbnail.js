@@ -1,7 +1,8 @@
 // thumbnail maker: a 1920x1080 canvas with a background, a dark diagonal overlay, three lines of pixel text,
 // an optional arrow and an optional icon beside the red text. All client-side.
 
-import { initViewerTheme, initFullScreen } from './viewer-chrome.js';
+import { initViewerTheme, initFullScreen, seg } from './viewer-chrome.js';
+import { youtubeId, thumbUrl } from './youtube.js';
 
 const $ = (id) => document.getElementById(id);
 const W = 1920, H = 1080;
@@ -32,7 +33,7 @@ arrowImg.src = 'assets/images/tools/arrow.png';
 const DEFAULTS = { main: 'main text', sub: 'sub text', red: 'red sub text', arrow: true, shade: 90 };
 const ICON_H = 240; // a new icon's height; its width follows the picture's shape
 
-const canvas = $('canvas'), ctx = canvas.getContext('2d'), stage = $('stage');
+const canvas = $('canvas'), ctx = canvas.getContext('2d'), viewFrame = document.querySelector('.thumb-frame');
 const inputs = { main: $('t-main'), sub: $('t-sub'), red: $('t-red') };
 const shade = $('shade'), arrowToggle = $('arrow-toggle');
 const arrowOn = () => arrowToggle.getAttribute('aria-pressed') === 'true';
@@ -63,11 +64,11 @@ function setIconBox(r) { state.iconBox = r && inside(r); }
 // into their own canvas and copied in on each redraw (dragging the icon doesn't rescale a big photo every frame)
 const base = Object.assign(document.createElement('canvas'), { width: W, height: H }), bctx = base.getContext('2d');
 function paintBase() {
-  bctx.clearRect(0, 0, W, H);
+  bctx.fillStyle = '#5a5266'; bctx.fillRect(0, 0, W, H); // solid underneath, so a picture with see-through parts can't show the one before it
   if (state.bg) {
     const img = state.bg, s = Math.max(W / img.width, H / img.height), w = img.width * s, h = img.height * s;
     bctx.drawImage(img, (W - w) / 2, (H - h) / 2, w, h); // cover: fill the frame, cropping the overflow
-  } else { bctx.fillStyle = '#5a5266'; bctx.fillRect(0, 0, W, H); }
+  }
   const a = +shade.value / 100;
   if (a > 0) {
     const g = bctx.createLinearGradient(SHADE.x0, SHADE.y0, SHADE.x1, SHADE.y1);
@@ -77,6 +78,7 @@ function paintBase() {
 }
 
 function draw() {
+  ctx.clearRect(0, 0, W, H);
   ctx.drawImage(base, 0, 0);
   ctx.textBaseline = 'alphabetic'; ctx.fillStyle = '#fff'; ctx.font = FONT;
   const main = inputs.main.value;
@@ -141,12 +143,107 @@ const latest = { bg: 0, icon: 0 };
 async function pick(key, file) {
   const ticket = ++latest[key];
   let img; try { img = await loadImage(file); } catch { return false; } // not an image: keep the old one
-  if (ticket !== latest[key]) { URL.revokeObjectURL(img.src); return false; }
+  if (ticket !== latest[key]) { URL.revokeObjectURL(img.src); return null; } // a newer pick took over
   swap(key, img); return true;
 }
 const clear = (key) => { latest[key]++; swap(key, null); };
 
-async function setBackground(file) { if (await pick('bg', file)) { paintBase(); draw(); } }
+async function setBackground(file) { const ok = await pick('bg', file); if (ok) { paintBase(); draw(); } return ok; } // true if it took, false if it was not an image, null if a newer pick took over
+const SETTERS = { bg: setBackground, icon: setIcon }, LABEL = { bg: 'background', icon: 'icon' };
+
+// ----- where the background comes from: a file from the device, an existing YouTube thumbnail by link, or any image
+// by link or paste. One message line serves all three
+function setMode(mode) {
+  document.querySelectorAll('.thumb-src').forEach((p) => { p.hidden = p.id !== `src-${mode}`; });
+  document.querySelectorAll('.thumb-mode').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.mode === mode)));
+  ytTicket++; msg(''); // a check still running for the old tab must not write here
+}
+document.querySelectorAll('.thumb-mode').forEach((b) => b.addEventListener('click', () => setMode(b.dataset.mode)));
+function msg(text, isError) { const el = $('src-msg'); el.hidden = !text; el.textContent = text; el.classList.toggle('is-error', !!isError); }
+
+// a link as a URL: a scheme is optional, but it must have a real host and no spaces
+function asUrl(text) {
+  try { const u = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`); return !/\s/.test(text) && u.hostname.includes('.') ? u : null; } catch { return null; }
+}
+// the video id out of a YouTube link, or the 11 character id on its own
+const videoId = (text) => { text = text.trim(); return /^[\w-]{11}$/.test(text) ? text : youtubeId(asUrl(text)?.href); };
+// every size YouTube keeps of a thumbnail, biggest first. The 4:3 ones carry black bars top and bottom, which the
+// background's cover fit crops off again
+const YT_SIZES = ['maxresdefault', 'sddefault', 'hqdefault', 'mqdefault', 'default'];
+// loads one size to learn whether it exists and how big it is (null if not). YouTube answers a missing video or size
+// with a 404 that still carries a 120 × 90 grey stand-in, which an <img> loads happily. So every size but the smallest
+// counts only when it is bigger than that; the smallest is real only if the video has a bigger size too
+const probe = (id, size) => new Promise((resolve) => {
+  const img = new Image(); img.crossOrigin = 'anonymous';
+  img.onload = () => resolve({ size, w: img.naturalWidth, h: img.naturalHeight });
+  img.onerror = () => resolve(null);
+  img.src = thumbUrl(id, size);
+});
+// an image from a link, as a file. Fails with a TypeError when the site doesn't let other pages read it
+async function fetchImage(url) {
+  const res = await fetch(url); if (!res.ok) throw new Error('status');
+  const blob = await res.blob(); if (!blob.type.startsWith('image/')) throw new Error('not an image');
+  return new File([blob], 'image', { type: blob.type });
+}
+// fetch a link and use it as the background or the icon (key), saying how it went
+async function loadFrom(url, key, done, failed) {
+  msg('loading…');
+  try {
+    const ok = await SETTERS[key](await fetchImage(url));
+    if (ok === null) return; // a newer pick won: it says its own message
+    if (!ok) throw new Error('not an image');
+    msg(done);
+  } catch (err) { msg(failed(err), true); }
+}
+
+let ytTicket = 0;
+async function checkSizes() {
+  const text = $('yt-link').value, id = videoId(text), ticket = ++ytTicket;
+  $('yt-sizes').hidden = true;
+  if (!id) { msg(text.trim() ? "that doesn't look like a youtube link" : 'paste a youtube link first', true); return; }
+  msg('checking…');
+  const all = (await Promise.all(YT_SIZES.map((size) => probe(id, size)))).filter(Boolean);
+  const found = all.some((f) => f.w > 120) ? all.filter((f) => f.w > 120 || f.size === 'default') : [];
+  if (ticket !== ytTicket) return;
+  if (!found.length) { msg(/^[\w-]{11}$/.test(text.trim()) ? "couldn't find a video with that id" : "couldn't find thumbnails for that video. is the link right, and the video public?", true); return; }
+  msg('');
+  const list = $('yt-list'); list.textContent = '';
+  found.forEach((f, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'tool-dl__link'; b.textContent = `${f.w} × ${f.h}`;
+    b.addEventListener('click', () => loadFrom(thumbUrl(id, f.size), 'bg', `background set to ${f.w} × ${f.h}`, () => "couldn't load that size. check your connection and try again"));
+    if (i) list.append(', ');
+    list.append(b);
+  });
+  $('yt-sizes').hidden = false;
+}
+$('yt-check').addEventListener('click', checkSizes);
+$('yt-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') checkSizes(); });
+
+// ----- a link to any image, or an image pasted from the clipboard (copy image, then ctrl + v). Many sites don't let other
+// pages read their images, so a link can fail where a paste always works. The switch says what it becomes
+const useAs = seg($('paste-target'), () => {});
+function useLink() {
+  const text = $('paste-link').value.trim();
+  if (!text) { msg('paste an image link first', true); return; }
+  const url = asUrl(text); if (!url) { msg("that doesn't look like a link", true); return; }
+  const key = useAs.value();
+  loadFrom(url.href, key, `${LABEL[key]} set from the link`, (err) => err instanceof TypeError
+    ? "that site doesn't let other pages read its images. right click the image, choose copy image, then press ctrl + v here"
+    : err.message === 'status' ? "couldn't load that link" : "that link isn't an image");
+}
+$('paste-use').addEventListener('click', useLink);
+$('paste-link').addEventListener('keydown', (e) => { if (e.key === 'Enter') useLink(); });
+let pointerX = -1, pointerY = -1; // where the mouse last was, to tell whether a paste is meant for the icon
+addEventListener('pointermove', (e) => { pointerX = e.clientX; pointerY = e.clientY; }, { passive: true });
+addEventListener('paste', async (e) => {
+  const file = [...(e.clipboardData?.files || [])].find((f) => f.type.startsWith('image/'));
+  if (!file) return; // plain text pastes go to whatever box is focused
+  e.preventDefault();
+  const key = overIcon({ clientX: pointerX, clientY: pointerY }) ? 'icon' : useAs.value(); // the switch, unless the mouse is on the icon
+  const ok = await SETTERS[key](file);
+  if (ok !== null) msg(ok ? `pasted image set as the ${LABEL[key]}` : "couldn't use that image", !ok);
+});
 $('bg-btn').addEventListener('click', () => $('bg-file').click());
 $('bg-file').addEventListener('change', (e) => { setBackground(e.target.files[0]); e.target.value = ''; });
 
@@ -160,10 +257,8 @@ function iconControls() {
 // back to its own spot beside the red text
 function resetIcon() { setIconBox(null); iconControls(); draw(); }
 $('icon-btn').addEventListener('click', () => $('icon-file').click());
-$('icon-file').addEventListener('change', async (e) => {
-  const file = e.target.files[0]; e.target.value = '';
-  if (await pick('icon', file)) resetIcon();
-});
+async function setIcon(file) { const ok = await pick('icon', file); if (ok) resetIcon(); return ok; }
+$('icon-file').addEventListener('change', (e) => { setIcon(e.target.files[0]); e.target.value = ''; });
 $('icon-remove').addEventListener('click', () => { clear('icon'); resetIcon(); });
 $('icon-reset').addEventListener('click', resetIcon);
 
@@ -176,6 +271,7 @@ $('reset-all').addEventListener('click', () => {
 // while the preview has focus. Resizing keeps the icon's shape; with shift held, only the dragged side moves.
 const toCanvas = (e) => { const b = canvas.getBoundingClientRect(); return { x: (e.clientX - b.left) * W / b.width, y: (e.clientY - b.top) * H / b.height, k: b.width / W }; };
 const inIcon = (p, r) => p.x >= r.x && p.x <= r.x + r.w && p.y >= r.y && p.y <= r.y + r.h;
+const overIcon = (e) => inIcon(toCanvas(e), iconRect() || defaultSpot()); // over the icon, or the square where one would go
 // a grabbed edge or corner, as which way each side moves: -1 the left/top edge, 1 the right/bottom edge, 0 neither
 const CURSOR = { '-1,-1': 'nwse-resize', '1,1': 'nwse-resize', '1,-1': 'nesw-resize', '-1,1': 'nesw-resize', '0,-1': 'ns-resize', '0,1': 'ns-resize', '-1,0': 'ew-resize', '1,0': 'ew-resize' };
 function handleAt(p, r) {
@@ -208,15 +304,16 @@ let drag = null;
 
 // the selection box and, with no icon yet, a dashed square where one would go. Both are page elements laid over
 // the canvas (so they are never in the download), placed in percent of the thumbnail inside a frame the canvas fills
-const sel = $('icon-sel'), slot = $('icon-slot'), selOn = { hover: false, drag: false, keys: false };
+const sel = $('icon-sel'), slot = $('icon-slot'), selOn = { hover: false, drag: false, keys: false, drop: false };
 function overCanvas(el, r) {
   Object.assign(el.style, { left: `${r.x / W * 100}%`, top: `${r.y / H * 100}%`, width: `${r.w / W * 100}%`, height: `${r.h / H * 100}%` });
 }
 slot.addEventListener('click', () => $('icon-file').click());
 function placeSel() {
   slot.hidden = !!state.icon; if (!state.icon) overCanvas(slot, defaultSpot());
-  const r = iconRect(), show = !!r && (selOn.hover || selOn.drag || selOn.keys);
+  const r = iconRect(), show = !!r && (selOn.hover || selOn.drag || selOn.keys || selOn.drop);
   sel.hidden = !show; if (show) overCanvas(sel, r);
+  sel.classList.toggle('is-drop', selOn.drop); slot.classList.toggle('is-drop', selOn.drop);
 }
 const setSel = (key, on) => { selOn[key] = on; placeSel(); };
 // what the pointer is over: an edge or corner, the icon, or nothing
@@ -258,13 +355,27 @@ canvas.addEventListener('keydown', (e) => {
 });
 canvas.addEventListener('blur', () => { if (selOn.keys) setSel('keys', false); });
 
-// ----- drop an image on the preview: it becomes the background. Counting enters and leaves keeps the dashed
-// border steady while the drag passes over the canvas and the buttons inside the preview
+// ----- drop an image anywhere on the page: it becomes the background, or the icon when it is dropped on the icon (or
+// on the dashed square where one would go). The preview's dashed line lights up while one is being dragged in, and
+// the icon's box lights up instead when it is over the icon (like the fl colourizer). Counting enters and leaves
+// keeps it steady over child elements
 let dragDepth = 0;
-stage.addEventListener('dragenter', (e) => { if (e.dataTransfer?.types.includes('Files')) { dragDepth++; stage.classList.add('is-dragover'); } });
-stage.addEventListener('dragleave', () => { dragDepth = Math.max(0, dragDepth - 1); if (!dragDepth) stage.classList.remove('is-dragover'); });
-stage.addEventListener('dragover', (e) => e.preventDefault());
-stage.addEventListener('drop', (e) => { e.preventDefault(); dragDepth = 0; stage.classList.remove('is-dragover'); setBackground(e.dataTransfer?.files[0]); });
+function dragState(e) {
+  const on = dragDepth > 0, icon = on && overIcon(e);
+  viewFrame.classList.toggle('is-dragover', on && !icon);
+  if (selOn.drop !== icon) setSel('drop', icon);
+}
+const isFiles = (e) => !!e.dataTransfer?.types.includes('Files'); // text and links dragged around keep their normal behaviour
+addEventListener('dragenter', (e) => { if (isFiles(e)) { dragDepth++; dragState(e); } });
+addEventListener('dragleave', (e) => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); dragState(e); });
+addEventListener('dragover', (e) => { if (!isFiles(e)) return; e.preventDefault(); if (dragDepth) dragState(e); });
+addEventListener('drop', (e) => {
+  if (!isFiles(e)) return;
+  e.preventDefault();
+  const file = e.dataTransfer?.files[0], icon = overIcon(e);
+  dragDepth = 0; dragState(e);
+  SETTERS[icon ? 'icon' : 'bg'](file);
+});
 
 // ----- the viewer's light / dark and full screen buttons (shared with the fl colourizer). Escape leaves full screen
 const theme = initViewerTheme(document.querySelector('.tool-viewer'), () => $('view-theme'));

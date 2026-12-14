@@ -48,3 +48,18 @@ export function initFullScreen(work, getButton) {
   paint();
   return { isFull, setFull, paint };
 }
+
+// a sliding switch (.tool-seg): one option on at a time, the thumb glides to it
+export const segButtons = (seg) => [...seg.querySelectorAll('button')];
+export function seg(el, onChange) {
+  const buttons = segButtons(el);
+  let current = buttons.find((b) => b.getAttribute('aria-checked') === 'true').dataset.value;
+  const set = (value) => {
+    current = value; delete el.dataset.none;
+    buttons.forEach((b, i) => { const on = b.dataset.value === value; b.setAttribute('aria-checked', String(on)); if (on) el.style.setProperty('--i', i); });
+  };
+  buttons.forEach((b) => b.addEventListener('click', () => { set(b.dataset.value); onChange(b.dataset.value); }));
+  // no option lit (the colours were arranged by hand); value() still remembers the last one chosen
+  const clear = () => { el.dataset.none = ''; buttons.forEach((b) => b.setAttribute('aria-checked', 'false')); };
+  return { set, clear, value: () => current };
+}

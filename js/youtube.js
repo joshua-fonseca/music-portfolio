@@ -1,5 +1,5 @@
 // Accepts watch links (youtube.com / music.youtube.com / m.youtube.com),
-// youtu.be, /embed/ and /shorts/. Returns the video id or null.
+// youtu.be, /embed/, /shorts/ and /live/. Returns the video id or null.
 export function youtubeId(link) {
   if (!link) return null;
   let url;
@@ -10,7 +10,7 @@ export function youtubeId(link) {
   else if (/(^|\.)youtube(-nocookie)?\.com$/.test(host)) {
     id = url.searchParams.get('v');
     if (!id) {
-      const m = url.pathname.match(/^\/(?:embed|shorts)\/([^/?]+)/);
+      const m = url.pathname.match(/^\/(?:embed|shorts|live)\/([^/?]+)/);
       id = m ? m[1] : null;
     }
   }
@@ -27,7 +27,7 @@ export async function fetchYouTubeInfo(id) {
 }
 
 export const embedUrl = (id) => `https://www.youtube-nocookie.com/embed/${id}`;
-export const thumbUrl = (id) => `https://i.ytimg.com/vi/${id}/hqdefault.jpg`;
+export const thumbUrl = (id, size = 'hqdefault') => `https://i.ytimg.com/vi/${id}/${size}.jpg`;
 
 export function el(tag, className, attrs = {}) {
   const node = document.createElement(tag);

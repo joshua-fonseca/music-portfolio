@@ -384,13 +384,16 @@
 .thumb-slider__val { flex: none; min-width: 5ch; text-align: right; font-size: .85rem; color: var(--ink); }
 .tool-work.is-full .thumb-keys { margin: .5rem 0 0; padding: .5rem 0 .6rem; }
 /* the stage: the thumbnail, centred, with the viewer's light / dark and full screen buttons in the panel's top-right corner.
-   No dashed drop-zone look, except while a picture is dragged over it. A size container, so the frame can fit it */
-.thumb-stage { position: relative; padding: .6rem; border-style: solid; border-color: transparent; container-type: size; }
-.thumb-stage.is-dragover { border-style: dashed; }
+   A size container, so the frame can fit it. The frame has the dashed drop-area line (like the fl colourizer's),
+   which lights up while a picture is dragged onto the page */
+.thumb-stage { position: relative; padding: .9rem .6rem .6rem; border: 2px solid transparent; container-type: size; }
 .thumb-rail { position: absolute; top: -.2rem; right: -.2rem; width: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* the frame is exactly the thumbnail's size (as big as fits, 16:9); the canvas fills it and the overlays below are
    placed in percent of it */
-.thumb-frame { position: relative; width: min(100cqw - 2.6rem, 100cqh * 16 / 9); aspect-ratio: 16 / 9; } /* clear of the buttons on both sides, so it stays centred */
+.thumb-frame { position: relative; width: min(100cqw - 2.6rem, 100cqh * 16 / 9); aspect-ratio: 16 / 9; outline: 2px dashed var(--rule-soft); outline-offset: .45rem; } /* clear of the buttons on both sides, so it stays centred. The dashed line sits just outside the picture */
+.thumb-frame.is-dragover { outline-color: var(--ink); }
+/* the export size, centred on the dashed line above the picture, which breaks around it */
+.thumb-size { position: absolute; left: 50%; top: calc(-.45rem - 1px); transform: translate(-50%, -50%); padding: 0 .5rem; background: var(--pv-bg); font-size: .8rem; line-height: 1; color: var(--purple-light); white-space: nowrap; pointer-events: none; }
 .thumb-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .thumb-canvas:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 3px; }
 /* the box around the icon while it is hovered or moved: a thin line in the theme's ink with a halo in the page
@@ -409,4 +412,20 @@
 .thumb-slot { position: absolute; display: grid; place-items: center; padding: 0; background: color-mix(in srgb, var(--purple-light) 12%, transparent); border: 2px dashed var(--purple-light); border-radius: .2rem; color: var(--purple-light); font: inherit; font-size: .85rem; font-style: italic; cursor: pointer; }
 .thumb-slot:is(:hover, :focus-visible) { border-color: var(--ink); color: var(--ink); outline: none; }
 .thumb-sel[hidden], .thumb-slot[hidden] { display: none; }
+/* an image is being dragged over the icon: its box (or the empty square) lights up, as the drop target */
+.thumb-sel.is-drop { border-color: var(--purple-light); background: color-mix(in srgb, var(--purple-light) 22%, transparent); }
+.thumb-slot.is-drop { border-style: solid; border-color: var(--ink); color: var(--ink); background: color-mix(in srgb, var(--purple-light) 30%, transparent); }
 .thumb-drop-tip { margin-left: .6rem; font-size: .85rem; font-style: italic; color: var(--purple-light); }
+/* thumbnail maker: [ upload from device | use a yt thumbnail ], and the box for a youtube link */
+.thumb-source { margin: 0 0 .9rem; font-size: .95rem; color: var(--purple-light); }
+.thumb-mode { background: none; border: 0; padding: 0 0 .15rem; font: inherit; color: var(--purple-light); cursor: pointer; }
+.thumb-mode:is(:hover, :focus-visible) { color: var(--ink); }
+.thumb-mode[aria-pressed="true"] { color: var(--ink); text-decoration: underline; text-underline-offset: .2em; }
+.thumb-row { display: flex; align-items: center; gap: .6rem; max-width: 46rem; }
+.thumb-app .tool-field__row input[type="text"] { border-radius: .3rem; } /* the text boxes, slightly rounded (not the fl colourizer's) */
+.thumb-row input { flex: 1; min-width: 0; font-size: .85rem; border-radius: .3rem; }
+.thumb-row .tool-btn { font-size: .8rem; padding: .35rem .75rem; }
+.thumb-msg { margin: .5rem 0 0; text-align: left; min-height: 0; }
+.thumb-yt__sizes { margin: .6rem 0 0; font-size: .9rem; font-style: italic; color: var(--purple-light); }
+.thumb-yt__sizes .tool-dl__link { font-style: normal; font-size: .9rem; }
+.thumb-row .tool-seg button { padding: .35rem .9rem; font-size: .8rem; } /* the shared switch, a little roomier here */

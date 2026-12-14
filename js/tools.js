@@ -4,7 +4,7 @@ import { buildModel, MIN_MAJOR } from './flp-model.js';
 import { applyColours, applyNames } from './flp-recolour.js';
 import { mountViewer } from './playlist-view.js';
 import { createColourState, normaliseHex } from './colour-state.js';
-import { initViewerTheme, initFullScreen } from './viewer-chrome.js';
+import { initViewerTheme, initFullScreen, seg, segButtons } from './viewer-chrome.js';
 import { planRamp } from './gradient.js';
 import { extractPalette, orderStops } from './palette.js';
 import { createPicker } from './colourpicker.js';
@@ -174,23 +174,8 @@ btn.resetAll.addEventListener('click', () => {
 // ----- gradient builder
 const grad = { first: $('g-first'), second: $('g-second'), from: $('g-from'), to: $('g-to'), apply: $('btn-apply'), msg: $('grad-msg'),
   mode: $('g-mode'), order: $('g-order'), imgBtn: $('g-img-btn'), imgFile: $('g-img-file'), count: $('g-count') };
-const segButtons = (seg) => [...seg.querySelectorAll('button')];
 const gradEls = [grad.first, grad.second, $('g-first-paste'), $('g-second-paste'), grad.from, grad.to, grad.apply, grad.imgBtn, grad.count, ...segButtons(grad.mode), ...segButtons(grad.order)];
 function gradMessage(text, isError = false) { grad.msg.textContent = text; grad.msg.classList.toggle('is-error', isError); }
-
-// a sliding switch: one option on at a time, the thumb glides to it
-function seg(el, onChange) {
-  const buttons = segButtons(el);
-  let current = buttons.find((b) => b.getAttribute('aria-checked') === 'true').dataset.value;
-  const set = (value) => {
-    current = value; delete el.dataset.none;
-    buttons.forEach((b, i) => { const on = b.dataset.value === value; b.setAttribute('aria-checked', String(on)); if (on) el.style.setProperty('--i', i); });
-  };
-  buttons.forEach((b) => b.addEventListener('click', () => { set(b.dataset.value); onChange(b.dataset.value); }));
-  // no option lit (the colours were arranged by hand); value() still remembers the last one chosen
-  const clear = () => { el.dataset.none = ''; buttons.forEach((b) => b.setAttribute('aria-checked', 'false')); };
-  return { set, clear, value: () => current };
-}
 
 // "from image": colours picked out of a picture; clicking one leaves it out
 let imageStops = [], imagePixels = null;

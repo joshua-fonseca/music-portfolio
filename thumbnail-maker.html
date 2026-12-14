@@ -32,14 +32,41 @@
             <p class="tool-desktop-only-msg" hidden>sorry, this feature is available only on PC</p>
 
             <section class="tool-app thumb-app" id="tool" aria-label="thumbnail maker">
-                <button type="button" class="tool-dl__link" id="bg-btn">&gt; upload background</button> <span class="thumb-drop-tip">or drop an image on the preview</span>
-                <input type="file" id="bg-file" accept="image/*" hidden>
-                <p class="tool-upload__note"><span aria-hidden="true">* </span>your images stay on your device. all processing happens in your browser</p>
+                <p class="thumb-source" role="group" aria-label="where the background comes from">[ <button type="button" class="thumb-mode" data-mode="device" aria-pressed="true">upload from device</button> | <button type="button" class="thumb-mode" data-mode="yt" aria-pressed="false">use a yt thumbnail</button> | <button type="button" class="thumb-mode" data-mode="paste" aria-pressed="false">paste an image or link</button> ]</p>
+
+                <div class="thumb-src" id="src-device">
+                    <button type="button" class="tool-dl__link" id="bg-btn">&gt; upload background</button> <span class="thumb-drop-tip">or drop an image on the page (on the icon for the icon)</span>
+                    <input type="file" id="bg-file" accept="image/*" hidden>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>your images stay on your device. all processing happens in your browser</p>
+                </div>
+
+                <div class="thumb-src" id="src-yt" hidden>
+                    <div class="thumb-row">
+                        <input type="text" id="yt-link" placeholder="paste a youtube link" aria-label="youtube video link" spellcheck="false" autocomplete="off">
+                        <button type="button" class="tool-btn" id="yt-check">check sizes</button>
+                    </div>
+                    <p class="thumb-yt__sizes" id="yt-sizes" hidden>choose a resolution to use: <span id="yt-list"></span></p>
+                </div>
+
+                <div class="thumb-src" id="src-paste" hidden>
+                    <div class="thumb-row">
+                        <input type="text" id="paste-link" placeholder="paste an image link" aria-label="image link" spellcheck="false" autocomplete="off">
+                        <div class="tool-seg tool-seg--small" id="paste-target" role="radiogroup" aria-label="use the image as" style="--n:2;--i:0">
+                            <span class="tool-seg__thumb" aria-hidden="true"></span>
+                            <button type="button" role="radio" aria-checked="true" data-value="bg">background</button>
+                            <button type="button" role="radio" aria-checked="false" data-value="icon">icon</button>
+                        </div>
+                        <button type="button" class="tool-btn" id="paste-use">use link</button>
+                    </div>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>or copy any image (right click, copy image) and press ctrl + v on this page. it goes where the switch says, or on the icon if your mouse is over it</p>
+                </div>
+
+                <p class="tool-msg thumb-msg" id="src-msg" role="status" hidden></p>
 
                 <div class="tool-work" id="work">
                 <div class="tool-dl">
                     <span></span>
-                    <span class="tool-proj is-none">1920 × 1080</span>
+                    <span></span>
                     <span class="tool-dl__end">
                         <button type="button" class="tool-dl__link" id="dl-jpg" title="smaller file, fits youtube's thumbnail size limit">&gt;&gt;&gt; download .jpg</button>
                         <span class="thumb-dl-sep" aria-hidden="true">|</span>
@@ -69,6 +96,7 @@
                     </aside>
                     <div class="tool-stage thumb-stage" id="stage">
                         <div class="thumb-frame">
+                            <span class="thumb-size">1920 × 1080</span>
                             <canvas class="thumb-canvas" id="canvas" width="1920" height="1080" tabindex="0" role="img" aria-label="thumbnail preview"></canvas>
                             <button type="button" class="thumb-slot" id="icon-slot" title="choose an icon" hidden>icon</button>
                             <div class="thumb-sel" id="icon-sel" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
