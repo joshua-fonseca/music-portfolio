@@ -282,13 +282,13 @@
   --pv-bg: #dfe5ea; --pv-panel: #f7f9fb; --pv-panel-alt: #eef2f5; --pv-line: #d6dde2; --pv-line-strong: #b9c2c8; --pv-raised: #c9d1d7;
   --pv-muted: #68667b; --pv-ruler: #68667b; --pv-text: #34333e; --pv-hi: #34333e; --pv-thumb: #a9aebb; --pv-thumb-hover: #68667b; --pv-notch: #68667b;
   --pv-select: #c6c3d6; --pv-mark-fill: rgba(52, 51, 62, .1); --pv-mark-line: rgba(52, 51, 62, .75); --pv-shadow: rgba(20, 20, 28, .25);
-  --seg-track: #34333e; --seg-track-ink: #fff; --seg-lit: #68667b; --seg-lit-ink: #fff; /* the pointed switches: the theme's main purple behind, its lighter purple (the hover colour) for the lit option */
+  --seg-track: #34333e; --seg-track-ink: #fff; --seg-lit: #68667b; --seg-lit-ink: #fff; --thumb-slot: var(--pv-raised); /* the pointed switches: the theme's main purple behind, its lighter purple (the hover colour) for the lit option */
 }
 [data-theme="dark"] {
   --pv-bg: #1e1a22; --pv-panel: #29252d; --pv-panel-alt: #2e2932; --pv-line: #3b3542; --pv-line-strong: #4b4552; --pv-raised: #3b3542;
   --pv-muted: #908699; --pv-ruler: #b7acc4; --pv-text: #ddd; --pv-hi: #fff; --pv-thumb: #6f677d; --pv-thumb-hover: #908699; --pv-notch: #dad2e6;
   --pv-select: #5c5266; --pv-mark-fill: rgba(255, 255, 255, .12); --pv-mark-line: rgba(255, 255, 255, .85); --pv-shadow: rgba(0, 0, 0, .6);
-  --seg-track: #3b3542; --seg-track-ink: #fff; --seg-lit: #908699; --seg-lit-ink: #1d1a1d;
+  --seg-track: #3b3542; --seg-track-ink: #fff; --seg-lit: #908699; --seg-lit-ink: #1d1a1d; --thumb-slot: var(--pv-thumb);
 }
 .pv { background: var(--pv-bg); border-radius: .4rem; --pv-pad: .6rem; padding: var(--pv-pad); --pv-list-w: 10.5rem; position: relative; display: grid; grid-template-columns: var(--pv-list-w) minmax(0, 1fr); grid-template-rows: minmax(0, 1fr); gap: .6rem; height: var(--tool-h); color: var(--pv-text); font-size: .8rem; }
 .pv-list { display: flex; flex-direction: column; min-height: 0; background: var(--pv-panel); border-radius: .2rem; overflow: hidden; }
@@ -396,17 +396,19 @@
 /* the stage: the thumbnail, centred, with the viewer's light / dark and full screen buttons in the panel's top-right corner.
    A size container, so the frame can fit it. The frame has the dashed drop-area line (like the fl colourizer's),
    which lights up while a picture is dragged onto the page */
-.thumb-stage { position: relative; padding: .9rem .6rem .6rem; border: 2px solid transparent; container-type: size; }
-/* background fit: one line just under the dashed line, centred on the picture. It floats, so the picture stays centred */
-.thumb-fit { position: absolute; left: 50%; top: calc(100% + .45rem + 2px + .55rem); transform: translateX(-50%); display: flex; align-items: center; gap: .7rem; font-size: .85rem; color: var(--purple-light); width: max-content; max-width: 100cqw; flex-wrap: wrap; justify-content: center; }
+.thumb-stage { position: relative; display: flex; flex-direction: column; justify-content: center; align-items: center; padding: 0 .6rem .4rem; border: 2px solid transparent; container-type: size; --frame-w: min(100cqw - 2.6rem, (100cqh - 12.9rem) * 16 / 9); } /* the height left after the fit switch above and the recent strip below */
+/* background fit: centred in the white space between the top of the panel and the dashed line. It and the spacer under
+   the strip share any spare height, so the picture stays centred */
+.thumb-fit { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: .7rem; flex: 1 0 0; min-height: 4.2rem; margin: -.6rem 0 .6rem; font-size: .85rem; color: var(--purple-light); }
+.thumb-stage::after { content: ""; flex: 1 0 0; }
 .thumb-fit .tool-seg button { padding-inline: 1.4rem; } /* room either side, as in the paste bar's switch */
 .thumb-rail { position: absolute; top: -.2rem; right: -.2rem; width: 1.1rem; display: flex; flex-direction: column; align-items: center; gap: .6rem; }
 /* the frame is exactly the thumbnail's size (as big as fits, 16:9); the canvas fills it and the overlays below are
    placed in percent of it */
-.thumb-frame { position: relative; width: min(100cqw - 2.6rem, (100cqh - 4.4rem) * 16 / 9); aspect-ratio: 16 / 9; outline: 2px dashed var(--rule-soft); outline-offset: .45rem; } /* clear of the buttons on both sides, so it stays centred, and of the fit switch under it. The dashed line sits just outside the picture */
+.thumb-frame { position: relative; flex: none; width: var(--frame-w); aspect-ratio: 16 / 9; outline: 2px dashed var(--rule-soft); outline-offset: .45rem; } /* clear of the buttons on both sides, so it stays centred, between the fit switch and the recent strip. The dashed line sits just outside the picture */
 .thumb-frame.is-dragover { outline-color: var(--ink); }
-/* the export size, centred on the dashed line above the picture, which breaks around it */
-.thumb-size { position: absolute; left: 50%; top: calc(-.45rem - 1px); transform: translate(-50%, -50%); padding: 0 .5rem; background: var(--pv-bg); font-size: .8rem; line-height: 1; color: var(--purple-light); white-space: nowrap; pointer-events: none; }
+/* the export size, on the dashed line above the picture (which breaks around it), 90% of the way from the middle to the left end */
+.thumb-size { position: absolute; left: 5%; top: calc(-.45rem - 1px); transform: translate(-5%, -50%); padding: 0 .5rem; background: var(--pv-bg); font-size: .8rem; line-height: 1; color: var(--purple-light); white-space: nowrap; pointer-events: none; }
 .thumb-canvas { display: block; width: 100%; height: 100%; touch-action: none; }
 .thumb-canvas:focus-visible { outline: 2px solid var(--purple-light); outline-offset: 3px; }
 /* the box around the icon while it is hovered or moved: a thin line in the theme's ink with a halo in the page
@@ -454,8 +456,43 @@
 #paste-target { --tip: .75rem; } /* the link box's notch follows this point */
 :is(#src-paste, #src-yt) .thumb-join :is(input, .tool-btn) { border: 0; border-radius: 0; }
 :is(#src-paste, #src-yt) .thumb-join input { clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%, var(--tip) 50%); margin-left: calc(3px - var(--tip)); padding: .3rem calc(.5rem + var(--tip)); }
-#src-yt .thumb-join input { clip-path: polygon(0 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, 0 100%); margin-left: 0; padding-left: .6rem; } /* no switch before it: straight on the left */
+#src-yt .thumb-join input { clip-path: polygon(0 50%, var(--tip) 0, calc(100% - var(--tip)) 0, 100% 50%, calc(100% - var(--tip)) 100%, var(--tip) 100%); margin-left: 0; padding-left: calc(.5rem + var(--tip)); } /* no switch before it: a point on the left, like the right */
 :is(#src-paste, #src-yt) .thumb-join .tool-btn { border-radius: 999px; margin-left: .5rem; padding: .35rem .9rem; } /* a plain pill */
 :is(#src-paste, #src-yt) .thumb-join input:focus-visible,
 :is(#src-paste, #src-yt) .thumb-join .tool-btn:focus-visible { outline: 0; box-shadow: inset 0 0 0 2px var(--ink); }
 :is(#src-paste, #src-yt) .thumb-join .tool-btn:focus-visible { box-shadow: inset 0 0 0 2px var(--seg-track-ink); }
+/* thumbnail maker: recently pasted and linked images, a sideways strip as wide as the picture */
+.thumb-recent { width: var(--frame-w); margin-top: 1rem; height: 7.6rem; flex: none; display: grid; grid-template-columns: auto minmax(0, 1fr); align-content: start; align-items: center; column-gap: .8rem; } /* 'recent' and the scrollbar share the first line */
+.thumb-recent__list, .thumb-stage p.thumb-recent__hint { grid-column: 1 / -1; }
+.thumb-stage p.thumb-recent__label { max-width: none; font-size: .8rem; color: var(--purple-light); text-align: left; }
+.thumb-recent__msg { margin-left: .5rem; color: var(--error); }
+.thumb-recent__list { display: flex; gap: .5rem; margin: .3rem 0 0; padding: 0 0 .3rem; list-style: none; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; counter-reset: recent; } /* its scrollbar is the diamond one */
+.thumb-recent__list::-webkit-scrollbar { display: none; }
+/* an end fades only while there is more past it */
+.thumb-recent__list { --fade-l: 0rem; --fade-r: 0rem; -webkit-mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); mask-image: linear-gradient(to right, transparent, #000 var(--fade-l), #000 calc(100% - var(--fade-r)), transparent); }
+.thumb-recent__list[data-more-left] { --fade-l: 3rem; }
+.thumb-recent__list[data-more-right] { --fade-r: 3rem; }
+.thumb-stage p.thumb-recent__hint { max-width: none; margin-top: .3rem; text-align: left; font-size: .65rem; font-style: italic; color: var(--purple-light); }
+.thumb-recent__list li { position: relative; flex: none; counter-increment: recent; }
+/* each place is numbered in its top-left corner, clear of the × in the top right */
+.thumb-recent__list li::before { content: counter(recent); position: absolute; top: .15rem; left: .15rem; min-width: 1.1rem; height: 1.1rem; padding: 0 .2rem; box-sizing: border-box; display: grid; place-items: center; line-height: 1; font-size: .7rem; color: var(--ink); pointer-events: none; }
+.thumb-recent__list li[data-tone="dark"]::before { color: #fff; }
+.thumb-recent__list li[data-tone="light"]::before { color: #1d1a1d; }
+.thumb-recent__list li.thumb-recent__slot { width: 6.1rem; height: 3.4rem; border-radius: .3rem; background: var(--thumb-slot); }
+.thumb-recent__item { height: 3.4rem; min-width: 3.4rem; padding: .15rem; border: 1px solid var(--rule-soft); border-radius: .3rem; cursor: grab; }
+.thumb-recent__item:hover { border-color: var(--ink); }
+.thumb-recent__item img { display: block; height: 100%; width: auto; max-width: 8rem; margin-inline: auto; object-fit: contain; }
+.thumb-recent__del { position: absolute; top: .15rem; right: .15rem; width: 1.1rem; height: 1.1rem; padding: 0; display: grid; place-items: center; line-height: 1; font: inherit; font-size: .8rem; background: var(--bg); color: var(--ink); border: 1px solid var(--rule-soft); border-radius: 50%; cursor: pointer; opacity: 0; }
+.thumb-recent__list li:is(:hover, :focus-within) .thumb-recent__del { opacity: 1; }
+/* the strip's scrollbar: a hairline, with a diamond (a square on its point) marking the place. --p is how far along,
+   --turn how far the diamond has rolled */
+.thumb-recent__bar { --gem: .55rem; position: relative; height: 1rem; cursor: pointer; touch-action: none; }
+.thumb-recent__bar::before { content: ""; position: absolute; left: 0; right: 0; top: 50%; height: 1px; background: var(--purple-light); opacity: .45; }
+.thumb-recent__bar i { position: absolute; top: 50%; left: calc(var(--p, 0) * (100% - var(--gem))); width: var(--gem); height: var(--gem); margin-top: calc(var(--gem) / -2); background: var(--purple-light); transform: rotate(calc(45deg + var(--turn, 0deg))); }
+/* short windows: the panel grows rather than shrinking the picture to a stamp. Full screen can't grow, so there the
+   recent strip makes way */
+.thumb-stage { min-height: 30rem; }
+@container (max-height: 22rem) {
+  .thumb-recent { display: none; }
+  .thumb-stage .thumb-frame { width: min(100cqw - 2.6rem, (100cqh - 5.2rem) * 16 / 9); }
+}

@@ -46,7 +46,7 @@ new ResizeObserver(() => fitProjectName()).observe(document.querySelector('.tool
 
 // light / dark for the viewer only (its button sits in the viewer's top right corner, so it exists only while a
 // project is open). Any theme change, the page's or the viewer's own, also recolours the playlist's canvas
-const theme = initViewerTheme(document.querySelector('.tool-viewer'), () => $('pv-host').querySelector('.pv-vtheme'), () => viewer?.retheme());
+const theme = initViewerTheme(document.querySelector('.tool-viewer'), 'kkura-viewer-theme', () => $('pv-host').querySelector('.pv-vtheme'), () => viewer?.retheme());
 $('pv-host').addEventListener('click', (e) => { if (e.target.closest('.pv-vtheme')) theme.toggle(); });
 let viewer = null;
 let colours = null; // colour state of the loaded project

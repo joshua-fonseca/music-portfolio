@@ -99,19 +99,25 @@
                         <button type="button" class="tool-btn tool-btn--danger" id="reset-all">reset all</button>
                     </aside>
                     <div class="tool-stage thumb-stage" id="stage">
+                        <div class="thumb-fit">
+                            <span id="fit-label">background fit</span>
+                            <div class="tool-seg tool-seg--small tool-seg--arrow" id="fit-seg" role="radiogroup" aria-labelledby="fit-label" style="--n:2;--i:0">
+                                <span class="tool-seg__thumb" aria-hidden="true"></span>
+                                <button type="button" role="radio" aria-checked="true" data-value="crop" title="fills the thumbnail and trims the edges">crop</button>
+                                <button type="button" role="radio" aria-checked="false" data-value="fit" title="stretches the picture to the thumbnail's shape">fit</button>
+                            </div>
+                        </div>
                         <div class="thumb-frame">
                             <span class="thumb-size">1920 × 1080</span>
-                            <div class="thumb-fit">
-                                <span id="fit-label">background fit</span>
-                                <div class="tool-seg tool-seg--small tool-seg--arrow" id="fit-seg" role="radiogroup" aria-labelledby="fit-label" style="--n:2;--i:0">
-                                    <span class="tool-seg__thumb" aria-hidden="true"></span>
-                                    <button type="button" role="radio" aria-checked="true" data-value="crop" title="fills the thumbnail and trims the edges">crop</button>
-                                    <button type="button" role="radio" aria-checked="false" data-value="fit" title="stretches the picture to the thumbnail's shape">fit</button>
-                                </div>
-                            </div>
                             <canvas class="thumb-canvas" id="canvas" width="1920" height="1080" tabindex="0" role="img" aria-label="thumbnail preview"></canvas>
                             <button type="button" class="thumb-slot" id="icon-slot" title="choose an icon" hidden>icon</button>
                             <div class="thumb-sel" id="icon-sel" hidden aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                        </div>
+                        <div class="thumb-recent" id="recent">
+                            <p class="thumb-recent__label"><span id="recent-label">recent</span> <span class="thumb-recent__msg" role="status"></span></p>
+                            <div class="thumb-recent__bar" aria-hidden="true"><i></i></div>
+                            <ul class="thumb-recent__list" aria-labelledby="recent-label"></ul>
+                            <p class="thumb-recent__hint"><span aria-hidden="true">* </span>images you add show up here, kept in this browser. drag one onto the background or icon</p>
                         </div>
                         <div class="thumb-rail">
                             <button type="button" class="pv-vtheme" id="view-theme"></button>

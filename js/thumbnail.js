@@ -3,6 +3,7 @@
 
 import { initViewerTheme, initFullScreen, seg } from './viewer-chrome.js';
 import { youtubeId, thumbUrl } from './youtube.js';
+import { initRecentImages, DRAG_TYPE } from './recent-images.js';
 
 const $ = (id) => document.getElementById(id);
 const W = 1920, H = 1080;
@@ -103,7 +104,7 @@ function draw() {
 let frame = 0;
 const drawSoon = () => { if (!frame) frame = requestAnimationFrame(() => { frame = 0; draw(); }); };
 
-// ----- the text and settings are remembered between visits (the images are not: they stay on the page only)
+// ----- the text and settings are remembered between visits (the images are kept separately, under 'recent')
 const SAVE_KEY = 'kkura-thumbnail';
 function saveSettings() {
   const s = { main: inputs.main.value, sub: inputs.sub.value, red: inputs.red.value, arrow: arrowOn(), shade: +shade.value, fit: fitSeg.value() };
@@ -157,6 +158,15 @@ const clear = (key) => { latest[key]++; swap(key, null); };
 async function setBackground(file) { const ok = await pick('bg', file); if (ok) { paintBase(); draw(); } return ok; } // true if it took, false if it was not an image, null if a newer pick took over
 const SETTERS = { bg: setBackground, icon: setIcon }, LABEL = { bg: 'background', icon: 'icon' };
 
+// every image added is kept under the preview, to be dragged back onto it
+const recent = initRecentImages($('recent'));
+// sets a newly added image and keeps it, even when a newer pick overtook it
+async function useAndKeep(file, key) {
+  const ok = await SETTERS[key](file);
+  if (ok !== false) recent.keep(file);
+  return ok;
+}
+
 // ----- where the background comes from: a file from the device, an existing YouTube thumbnail by link, or any image
 // by link or paste. One message line serves all three
 function setMode(mode) {
@@ -194,12 +204,15 @@ async function fetchImage(url) {
 // fetch a link and use it as the background or the icon (key), saying how it went
 async function loadFrom(url, key, done, failed) {
   msg('loading…');
+  const ticket = ++latest[key]; // taken before the download, so anything chosen while it runs wins
+  const overtaken = () => { if ($('src-msg').textContent === 'loading…') msg(''); };
   try {
-    const ok = await SETTERS[key](await fetchImage(url));
-    if (ok === null) return; // a newer pick won: it says its own message
-    if (!ok) throw new Error('not an image');
-    msg(done);
-  } catch (err) { msg(failed(err), true); }
+    const file = await fetchImage(url);
+    if (latest[key] !== ticket) { recent.keep(file); overtaken(); return; } // too late to use, still worth keeping
+    const ok = await useAndKeep(file, key);
+    if (ok === false) throw new Error('not an image');
+    if (ok) msg(done); else overtaken();
+  } catch (err) { if (latest[key] === ticket || latest[key] === ticket + 1) msg(failed(err), true); else overtaken(); }
 }
 
 let ytTicket = 0;
@@ -257,11 +270,11 @@ addEventListener('paste', async (e) => {
   const link = [html, text].find((l) => l && /^https?:\/\//i.test(l) && asUrl(l));
   setMode('paste'); if (link) $('paste-link').value = link;
   const key = overIcon({ clientX: pointerX, clientY: pointerY }) ? 'icon' : useAs.value(); // the switch, unless the mouse is on the icon
-  const ok = await SETTERS[key](file);
+  const ok = await useAndKeep(file, key);
   if (ok !== null) msg(ok ? `pasted image set as the ${LABEL[key]}` : "couldn't use that image", !ok);
 });
 $('bg-btn').addEventListener('click', () => $('bg-file').click());
-$('bg-file').addEventListener('change', (e) => { setBackground(e.target.files[0]); e.target.value = ''; });
+$('bg-file').addEventListener('change', (e) => { useAndKeep(e.target.files[0], 'bg'); e.target.value = ''; });
 
 function iconControls() {
   const on = !!state.icon;
@@ -274,7 +287,7 @@ function iconControls() {
 function resetIcon() { setIconBox(null); iconControls(); draw(); }
 $('icon-btn').addEventListener('click', () => $('icon-file').click());
 async function setIcon(file) { const ok = await pick('icon', file); if (ok) resetIcon(); return ok; }
-$('icon-file').addEventListener('change', (e) => { setIcon(e.target.files[0]); e.target.value = ''; });
+$('icon-file').addEventListener('change', (e) => { useAndKeep(e.target.files[0], 'icon'); e.target.value = ''; });
 $('icon-remove').addEventListener('click', () => { clear('icon'); resetIcon(); });
 $('icon-reset').addEventListener('click', resetIcon);
 
@@ -375,27 +388,45 @@ canvas.addEventListener('blur', () => { if (selOn.keys) setSel('keys', false); }
 // ----- drop an image anywhere on the page: it becomes the background, or the icon when it is dropped on the icon (or
 // on the dashed square where one would go). The preview's dashed line lights up while one is being dragged in, and
 // the icon's box lights up instead when it is over the icon (like the fl colourizer). Counting enters and leaves
-// keeps it steady over child elements
+// keeps it steady over child elements. An image dragged out of 'recent' works the same, but only lands on the preview
 let dragDepth = 0;
 function dragState(e) {
-  const on = dragDepth > 0, icon = on && overIcon(e);
+  const on = dragDepth > 0 && canDrop(e), icon = on && overIcon(e);
   viewFrame.classList.toggle('is-dragover', on && !icon);
   if (selOn.drop !== icon) setSel('drop', icon);
 }
 const isFiles = (e) => !!e.dataTransfer?.types.includes('Files'); // text and links dragged around keep their normal behaviour
-addEventListener('dragenter', (e) => { if (isFiles(e)) { dragDepth++; dragState(e); } });
-addEventListener('dragleave', (e) => { if (!isFiles(e)) return; dragDepth = Math.max(0, dragDepth - 1); dragState(e); });
-addEventListener('dragover', (e) => { if (!isFiles(e)) return; e.preventDefault(); if (dragDepth) dragState(e); });
-addEventListener('drop', (e) => {
-  if (!isFiles(e)) return;
+const isRecent = (e) => !!e.dataTransfer?.types.includes(DRAG_TYPE);
+const isImageDrag = (e) => isFiles(e) || isRecent(e);
+// on the preview, counting the dashed outline drawn just outside it
+function onPreview(e) {
+  const b = viewFrame.getBoundingClientRect(), pad = 10;
+  return e.clientX >= b.left - pad && e.clientX <= b.right + pad && e.clientY >= b.top - pad && e.clientY <= b.bottom + pad;
+}
+const canDrop = (e) => isFiles(e) || onPreview(e); // for an image drag: files land anywhere, recent ones on the preview
+const endImageDrag = () => { dragDepth = 0; dragState(); };
+addEventListener('dragenter', (e) => { if (isImageDrag(e)) { dragDepth++; dragState(e); } });
+addEventListener('dragleave', (e) => { if (!isImageDrag(e)) return; dragDepth = Math.max(0, dragDepth - 1); dragState(e); });
+addEventListener('dragover', (e) => {
+  if (!isImageDrag(e)) return;
+  if (canDrop(e)) e.preventDefault(); // allows the drop
+  if (dragDepth) dragState(e);
+});
+addEventListener('dragend', endImageDrag); // a drag out of 'recent' that was let go somewhere else
+addEventListener('drop', async (e) => {
+  if (!isImageDrag(e)) return;
   e.preventDefault();
-  const file = e.dataTransfer?.files[0], icon = overIcon(e);
-  dragDepth = 0; dragState(e);
-  SETTERS[icon ? 'icon' : 'bg'](file);
+  const fromRecent = isRecent(e), image = fromRecent ? recent.dragged(e.dataTransfer.getData(DRAG_TYPE)) : e.dataTransfer?.files[0];
+  const allowed = canDrop(e), key = overIcon(e) ? 'icon' : 'bg';
+  endImageDrag();
+  if (!allowed || (fromRecent && !image)) return;
+  const ok = await (fromRecent ? SETTERS[key](image) : useAndKeep(image, key)); // a dropped file goes into 'recent' too
+  // clears a 'loading…' from a link this drop overtook, or an older error
+  if (fromRecent && ok !== null) msg(ok ? '' : "couldn't use that image", !ok);
 });
 
 // ----- the viewer's light / dark and full screen buttons (shared with the fl colourizer). Escape leaves full screen
-const theme = initViewerTheme(document.querySelector('.tool-viewer'), () => $('view-theme'));
+const theme = initViewerTheme(document.querySelector('.tool-viewer'), 'kkura-thumbnail-viewer-theme', () => $('view-theme'));
 $('view-theme').addEventListener('click', theme.toggle);
 const full = initFullScreen($('work'), () => $('view-full'));
 $('view-full').addEventListener('click', () => full.setFull(!full.isFull()));

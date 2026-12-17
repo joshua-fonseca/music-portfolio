@@ -2,11 +2,10 @@
 // light / dark for the viewer only, and full screen.
 import { SUN, MOON } from './shell.js';
 
-// light / dark for the viewer box only, remembered between visits and shared by both tools. Until it is used the
+// light / dark for the viewer box only, remembered between visits under the tool's own key. Until it is used the
 // viewer follows the site's theme. getButton returns the button, or nothing while it isn't on the page;
 // onChange runs after any theme change, the viewer's own or the site's.
-const VIEWER_THEME_KEY = 'kkura-viewer-theme';
-export function initViewerTheme(box, getButton, onChange = () => {}) {
+export function initViewerTheme(box, key, getButton, onChange = () => {}) {
   const current = () => box.dataset.theme || (document.documentElement.dataset.theme === 'dark' ? 'dark' : 'light');
   function paint() {
     const b = getButton(); if (!b) return;
@@ -17,10 +16,10 @@ export function initViewerTheme(box, getButton, onChange = () => {}) {
   const changed = () => { paint(); onChange(); };
   function toggle() {
     box.dataset.theme = current() === 'dark' ? 'light' : 'dark';
-    try { localStorage.setItem(VIEWER_THEME_KEY, box.dataset.theme); } catch { /* private mode */ }
+    try { localStorage.setItem(key, box.dataset.theme); } catch { /* private mode */ }
     changed();
   }
-  try { const saved = localStorage.getItem(VIEWER_THEME_KEY); if (saved === 'light' || saved === 'dark') box.dataset.theme = saved; } catch { /* private mode */ }
+  try { const saved = localStorage.getItem(key); if (saved === 'light' || saved === 'dark') box.dataset.theme = saved; } catch { /* private mode */ }
   new MutationObserver(changed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] }); // the site's own toggle
   paint();
   return { paint, toggle };
