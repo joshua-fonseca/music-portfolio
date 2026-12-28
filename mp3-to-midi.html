@@ -1,0 +1,111 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>mp3 to midi — kkura</title>
+    <meta name="description" content="my mp3 to midi workflow: cut an mp3 or wav in your browser, convert it on songscription, then download the midi.">
+        <link rel="canonical" href="https://kkura.space/mp3-to-midi.html">
+    <meta property="og:type" content="website">
+    <meta property="og:site_name" content="kkura">
+    <meta property="og:title" content="mp3 to midi — kkura">
+    <meta property="og:description" content="my mp3 to midi workflow: cut an mp3 or wav in your browser, convert it on songscription, then download the midi.">
+    <meta property="og:url" content="https://kkura.space/mp3-to-midi.html">
+    <meta property="og:image" content="https://kkura.space/assets/images/preview-mp3-to-midi.png">
+    <meta property="og:image:width" content="1200">
+    <meta property="og:image:height" content="630">
+    <meta property="og:image:alt" content="the mp3 to midi page: the waveform of a song with a handle at each end of the part to keep">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="mp3 to midi — kkura">
+    <meta name="twitter:description" content="my mp3 to midi workflow: cut an mp3 or wav in your browser, convert it on songscription, then download the midi.">
+    <meta name="twitter:image" content="https://kkura.space/assets/images/preview-mp3-to-midi.png">
+    <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+    <link rel="stylesheet" href="css/styles.css">
+    <link rel="stylesheet" href="css/tools.css">
+    <link rel="stylesheet" href="css/mp3-to-midi.css">
+</head>
+<body data-page="tools">
+    <main>
+        <div class="page">
+            <h1 class="page-title"><span aria-hidden="true">&gt;&gt;&gt; </span>mp3 to midi</h1>
+
+            <div class="tool-inner">
+            <p class="tool-desktop-only-msg" hidden>sorry, this feature is available only on PC</p>
+
+            <div class="tool-app midi-app" id="tool">
+                <section class="midi-step" aria-labelledby="step-cut-title">
+                    <h2 class="midi-step__title" id="step-cut-title">1. cut your song</h2>
+                    <div class="midi-upload">
+                        <button type="button" class="btn-more" id="upload-btn">
+                            <span class="btn-more__chev btn-more__chev--left" aria-hidden="true"></span>
+                            <span class="btn-more__plate">upload mp3 or wav</span>
+                            <span class="btn-more__chev btn-more__chev--right" aria-hidden="true"></span>
+                        </button>
+                        <input type="file" id="file" accept=".mp3,.wav,audio/mpeg,audio/wav" hidden>
+                        <p class="midi-upload__name" id="file-name">or drop one on the page</p>
+                    </div>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>cutting happens in your browser. your song stays on your device until you give it to songscription</p>
+                    <p class="tool-upload__caption" id="caption" aria-live="polite"></p>
+
+                    <div class="midi-wave is-empty" id="wave">
+                        <canvas class="midi-wave__canvas" id="wave-canvas" aria-hidden="true"></canvas>
+                        <p class="midi-wave__hint">your song shows up here</p>
+                        <div class="midi-wave__out" id="out-left"></div>
+                        <div class="midi-wave__out midi-wave__out--right" id="out-right"></div>
+                        <div class="midi-wave__head" id="head"></div>
+                        <div class="midi-wave__handle" id="handle-start" role="slider" tabindex="0" aria-label="start of the cut" title="start of the cut (drag, or use the arrow keys)"></div>
+                        <div class="midi-wave__handle midi-wave__handle--end" id="handle-end" role="slider" tabindex="0" aria-label="end of the cut" title="end of the cut (drag, or use the arrow keys)"></div>
+                    </div>
+
+                    <div class="midi-controls">
+                        <button type="button" class="tool-btn" id="play-btn" title="play / pause (space)" disabled>play</button>
+                        <button type="button" class="tool-btn" id="play-cut-btn" disabled>play the cut</button>
+                        <span class="midi-time"><span id="time-now">0:00.0</span> / <span id="time-total">0:00.0</span></span>
+                        <span class="midi-controls__cut">
+                            <label class="midi-volume" title="how loud it plays here. it doesn’t change the saved file">volume <input type="range" class="sound__volume" id="volume" min="0" max="100" value="50"><span class="midi-volume__val" id="volume-val">50%</span></label>
+                            <label>start <input type="text" id="start" value="0:00.0" inputmode="decimal" spellcheck="false" autocomplete="off" disabled></label>
+                            <label>end <input type="text" id="end" value="0:00.0" inputmode="decimal" spellcheck="false" autocomplete="off" disabled></label>
+                        </span>
+                    </div>
+                    <div class="midi-controls midi-out">
+                        <span id="out-label">save as</span>
+                        <div class="tool-seg tool-seg--small tool-seg--arrow" id="out-format" role="radiogroup" aria-labelledby="out-label" style="--n:2;--i:0">
+                            <span class="tool-seg__thumb" aria-hidden="true"></span>
+                            <button type="button" role="radio" aria-checked="true" data-value="mp3">mp3</button>
+                            <button type="button" role="radio" aria-checked="false" data-value="wav">wav</button>
+                        </div>
+                        <select id="out-quality" aria-label="bitrate"></select>
+                        <button type="button" class="tool-btn" id="save-btn" disabled>save</button>
+                        <span class="midi-out__length">length <span id="cut-length">0:00.0</span></span>
+                        <span class="midi-out__msg" id="out-msg" role="status"></span>
+                    </div>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>click the waveform to jump around the song</p>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>length and size: no set limit for cutting here. songscription takes the first 30 seconds of a file on its free plan, or songs up to 15 minutes on plus and pro. it doesn’t list an mb limit</p>
+                </section>
+
+                <section class="midi-step" aria-labelledby="step-convert-title">
+                    <h2 class="midi-step__title" id="step-convert-title">2. convert on songscription</h2>
+                    <button type="button" class="btn-more" id="open-btn">
+                        <span class="btn-more__chev btn-more__chev--left" aria-hidden="true"></span>
+                        <span class="btn-more__plate">open songscription</span>
+                        <span class="btn-more__chev btn-more__chev--right" aria-hidden="true"></span>
+                    </button>
+                    <p class="midi-step__text" id="open-msg" role="status">it opens in a window beside this one. drag your song into it</p>
+                    <p class="midi-credit">transcription by <a href="https://www.songscription.ai/" target="_blank" rel="noopener">songscription.ai<span class="sr-only"> (opens in a new tab)</span></a>. all credit to Songscription, Inc. this page isn’t affiliated with them</p>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>to have both side by side in one window: in chrome, right-click the songscription.ai link above and choose “open link in split view”</p>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>by default, songscription may use what you upload to improve their ai. <a href="https://www.songscription.ai/pricing" target="_blank" rel="noopener">their pricing page<span class="sr-only"> (opens in a new tab)</span></a> says how to opt out</p>
+                </section>
+
+                <section class="midi-step" id="step-download" aria-labelledby="step-download-title">
+                    <h2 class="midi-step__title" id="step-download-title">3. download the midi</h2>
+                    <p class="midi-step__text">use songscription’s own midi export once your song is ready. it needs <a href="https://www.songscription.ai/pricing" target="_blank" rel="noopener">their plus plan<span class="sr-only"> (opens in a new tab)</span></a></p>
+                    <p class="tool-upload__note"><span aria-hidden="true">* </span>or <button type="button" class="linklike" data-open-contact aria-haspopup="dialog">ask me</button> about this</p>
+                </section>
+            </div>
+            </div>
+        </div>
+    </main>
+    <script type="module" src="js/shell.js"></script>
+    <script type="module" src="js/mp3-to-midi.js"></script>
+</body>
+</html>

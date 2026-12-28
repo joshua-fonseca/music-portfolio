@@ -30,6 +30,7 @@ To put your own music on the site, edit the CSV files in [`data/`](data/) and dr
 
 - HTML, CSS and vanilla JavaScript (ES modules). No framework, bundler or `package.json`
 - [Cascadia Mono](https://github.com/microsoft/cascadia-code) (Light and Regular), self-hosted as `.woff2`
+- [wasm-media-encoders](https://github.com/arseneyr/wasm-media-encoders) (LAME), self-hosted, for saving mp3 files
 
 ### Prerequisites
 
@@ -43,20 +44,22 @@ Clone the repo and start a server as shown in [Installing / Getting started](#in
 ```
 index.html, about.html,
 originals.html, remakes.html   the music pages
-tools.html                     introduces the two tools below
+tools.html                     introduces the three tools below
 fl-colourizer.html             recolours and renames FL Studio projects
 thumbnail-maker.html           makes YouTube thumbnails
+mp3-to-midi.html               cuts an mp3 or wav, then hands over to Songscription
 
 css/styles.css                 site-wide styling and theme tokens
 css/tools.css                  tools page, fl colourizer and shared tool controls
 css/thumbnail.css              thumbnail maker only
+css/mp3-to-midi.css            mp3 to midi only
 
 js/shell.js                    shared navbar, footer, popups and theme
 js/csv.js                      small CSV loader
 js/youtube.js                  link parsing, thumbnails, YouTube lookups
 js/originals.js, remakes.js,
 js/favourites.js, sound.js     page logic
-js/viewer-chrome.js            theme and full screen buttons, both tools
+js/viewer-chrome.js            theme and full screen buttons, fl colourizer and thumbnail maker
 
 js/fl-colourizer.js            fl colourizer page logic
 js/flp.js, flp-model.js,
@@ -69,6 +72,9 @@ js/gradient.js, palette.js     colour picker and gradient builder
 js/thumbnail.js                thumbnail maker page logic
 js/recent-images.js            images kept in the browser for reuse
 js/gem-scrollbar.js            scrollbar for the recent images
+
+js/mp3-to-midi.js              mp3 to midi page logic: waveform, cutting, saving the clip
+js/vendor/wasm-media-encoders/ the LAME mp3 encoder, loaded when an mp3 is saved
 
 data/                          CSV content for each page
 assets/                        fonts, images and the favicon
@@ -93,7 +99,8 @@ Publish the repository root to any static host. GitHub Pages is enabled on this 
 - **Accessible by default:** skip link, labelled navigation, popups that trap focus and return it on close, and a notice for links that open in a new tab
 - **FL colourizer:** recolours and renames the tracks, patterns, samples and automations of an FL Studio 24 or newer project, in any of its arrangements, then downloads a new copy. The original file is never changed
 - **Thumbnail maker:** puts pixel text, an arrow and an icon over a background image, and exports a 1920 × 1080 `.jpg` or `.png`
-- **Tools run in the browser:** projects and images are never uploaded. Both tools need a desktop-sized window
+- **MP3 to MIDI:** cut the part of an mp3 or wav you want in the browser and save it as an mp3 (128 to 320 kbps) or a wav (16 or 24-bit), then convert it on [Songscription](https://www.songscription.ai/), which opens in a window beside the page. All credit for the transcription goes to them; this site isn't affiliated with them
+- **Tools run in the browser:** projects, images and songs are never uploaded by this site. For MP3 to MIDI, you give the clip to Songscription yourself. The tools need a desktop-sized window
 - **Dark mode:** follows the system theme until you pick one with the toggle
 - **Responsive navigation** with a mobile menu
 - **Scraper-resistant contact:** the email address is assembled in JavaScript instead of being written in the HTML
@@ -127,3 +134,5 @@ You're free to fork the project as a starting point for your own site under the 
 The code in this project is licensed under the MIT license; see [`LICENSE`](LICENSE).
 
 The Cascadia Mono font files in `assets/fonts/` are licensed under the SIL Open Font License, Version 1.1; see [`assets/fonts/OFL.txt`](assets/fonts/OFL.txt).
+
+The mp3 encoder in `js/vendor/wasm-media-encoders/` is licensed under the MIT license and contains LAME, which is under the GNU Library General Public License; see [`LICENSE.txt`](js/vendor/wasm-media-encoders/LICENSE.txt).

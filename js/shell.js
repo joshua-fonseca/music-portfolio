@@ -146,11 +146,11 @@ mount();
 const closeMenu = wireMenu();
 const openContact = wireDialog(document.getElementById('contact-dialog'));
 
-document.querySelector('[data-open-contact]').addEventListener('click', (e) => {
+document.querySelectorAll('[data-open-contact]').forEach((btn) => btn.addEventListener('click', () => {
   const link = document.querySelector('[data-email]');
   if (!link.href) { link.href = `mailto:${email()}`; link.textContent = email(); }
-  openContact(e.currentTarget);
-});
+  openContact(btn);
+}));
 
 function syncThemeToggles() {
   const toDark = theme !== 'dark';

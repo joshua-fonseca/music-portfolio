@@ -1,0 +1,58 @@
+/* mp3 to midi page. Loaded after tools.css, which has the buttons, notes and viewer colours it shares with the other tools. */
+
+.midi-step { margin-bottom: 4rem; }
+.midi-step__title { margin: 0 0 1.25rem; font-weight: 300; font-size: clamp(1.15rem, .8rem + 1vw, 1.8rem); line-height: 1.3; }
+.midi-step__text { margin: 1rem 0 0; font-size: .95rem; }
+.midi-step__title + .midi-step__text { margin-top: 0; }
+.midi-step__text.is-error { color: var(--error); font-weight: 400; }
+.midi-credit { margin: .5rem 0 0; font-size: .95rem; }
+.midi-app a:hover, .midi-app .linklike:hover { color: var(--purple-light); }
+.midi-app .btn-more { margin-top: 0; }
+.midi-app .btn-more__plate { font-size: 1.05rem; }
+
+.midi-upload { display: flex; align-items: center; gap: 1rem; }
+.midi-upload > .btn-more { flex: none; }
+.midi-upload__name { margin: 0; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .95rem; color: var(--purple-light); }
+
+/* ---------- waveform: the canvas is only the sound; the cut, handles and play position are elements over it, placed
+   in percent, so moving them never redraws the canvas ---------- */
+.midi-wave { --handle: .7rem; position: relative; height: 11rem; margin-top: .75rem; background: var(--pv-panel); border-radius: .4rem; cursor: text; touch-action: none; user-select: none; -webkit-user-select: none; }
+.midi-wave__canvas { display: block; width: 100%; height: 100%; }
+.midi-wave__hint { display: none; margin: 0; color: var(--purple-light); font-size: .9rem; }
+.midi-wave.is-empty { display: grid; place-items: center; background: none; border: 2px dashed var(--rule-soft); cursor: pointer; }
+.midi-wave.is-empty > * { display: none; }
+.midi-wave.is-empty .midi-wave__hint { display: block; }
+.midi-wave.is-dragover { outline: 2px dashed var(--ink); outline-offset: .2rem; }
+/* what the cut leaves out */
+.midi-wave__out { position: absolute; inset: 0 auto 0 0; width: 0; background: color-mix(in srgb, var(--pv-bg) 78%, transparent); pointer-events: none; }
+.midi-wave__out--right { inset: 0 0 0 auto; }
+.midi-wave__head { position: absolute; top: 0; bottom: 0; left: 0; width: 2px; margin-left: -1px; background: var(--ink); pointer-events: none; }
+/* each handle sits just outside the part it keeps, so the two never cover each other */
+.midi-wave__handle { position: absolute; top: 0; bottom: 0; left: 0; width: var(--handle); margin-left: calc(-1 * var(--handle)); background: var(--purple-light); border-radius: .3rem 0 0 .3rem; cursor: ew-resize; touch-action: none; }
+.midi-wave__handle--end { margin-left: 0; border-radius: 0 .3rem .3rem 0; }
+.midi-wave__handle::after { content: ""; position: absolute; top: 50%; left: 50%; width: 2px; height: 1.6rem; transform: translate(-50%, -50%); background: var(--bg); border-radius: 1px; }
+.midi-wave__handle:is(:hover, .is-dragging) { background: var(--ink); }
+.midi-wave__handle:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+.midi-controls { display: flex; flex-wrap: wrap; align-items: center; gap: .6rem .8rem; margin-top: .9rem; font-size: .9rem; }
+.midi-controls .tool-btn { min-width: 5.5rem; }
+.midi-controls #play-cut-btn { min-width: 9rem; }
+.midi-time { font-variant-numeric: tabular-nums; }
+.midi-controls__cut { margin-left: auto; display: flex; flex-wrap: wrap; align-items: center; gap: .4rem 1rem; }
+.midi-controls__cut input[type="text"] { width: 5.6rem; margin-left: .2rem; }
+.midi-volume { display: flex; align-items: center; gap: .5rem; }
+.midi-volume input { flex: none; width: 6rem; }
+.midi-volume__val { min-width: 4ch; }
+/* what the clip is saved as */
+.midi-out .tool-seg button { padding-inline: 1.3rem; }
+.midi-out select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--rule-soft); padding: .3rem .5rem; cursor: pointer; }
+.midi-out__length { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.midi-out__msg { min-width: 0; overflow-wrap: anywhere; color: var(--purple-light); }
+.midi-out__msg.is-error { color: var(--error); font-weight: 400; }
+
+/* tools.css hides the tools at phone width. A narrow window on a computer keeps this one: in split view beside
+   songscription the page only gets half the window */
+@media (max-width: 48rem) and (hover: hover) and (pointer: fine) {
+  .midi-app { display: block; }
+  .tool-desktop-only-msg, .tool-desktop-only-msg[hidden] { display: none; }
+}
