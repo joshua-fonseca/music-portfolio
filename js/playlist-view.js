@@ -1,5 +1,6 @@
 // FL-style playlist viewer: a pattern/sample/automation list on the left, and the
-// playlist (track headers, bar ruler, clips) drawn on a canvas, with custom scrollbars.
+// playlist (track headers, bar ruler, clips) drawn on a canvas, with custom scrollbars. One arrangement shows at a
+// time, chosen in the dropdown above the list.
 // Click (shift+click for several) to select tracks, patterns, samples and automations; colours
 // come from the shared colour state (colour-state.js), so edits show up here straight away.
 import { DEFAULT_COLOUR } from './colour-state.js';
@@ -116,37 +117,43 @@ export function mountViewer(host, model, opts) {
   const { signal } = ac;
   const tpb = model.ticksPerBar || 384;
 
-  // ----- what to show
-  const items = model.items;
-  const usedTracks = items.map((i) => i.track);
-  const lastRow = Math.max(...usedTracks, ...model.tracks.filter((t) => t.name).map((t) => t.index), 1);
-  const rows = Math.max(lastRow + 1, 10);
-  const endTick = Math.max(...items.map((i) => i.start + i.length), tpb * 4);
+  // ----- what to show: one arrangement, set by useArrangement below
+  let arrIndex, arr, items, rows, endTick;
   const padTicks = tpb * 8;
+  // a track's key in the colour state counts on through every arrangement's tracks; its number starts again in each
+  const trackKey = (n) => arr.trackOffset + n, trackNo = (key) => key - arr.trackOffset;
   const chanOf = (i) => model.channels.get(i.ref);
   const kindOf = (it) => (it.kind === 'pattern' ? 'pattern' : chanOf(it)?.type === 5 ? 'automation' : 'sample');
-  const { state, onSelect = () => {} } = opts;
+  const { state, onSelect = () => {}, onArrangement = () => {} } = opts;
   const entityKind = (it) => (it.kind === 'pattern' ? 'pattern' : 'channel'); // which colour an item uses
   const colourOf = (it) => state.get(entityKind(it), it.ref);
   // names come from the editing state, so a rename shows straight away; FL's default when there is none
   // (spelt as FL does for tracks, so the header, the rename box and the left panel agree)
-  const displayName = (kind, key) => state.getName(kind, key) || (kind === 'track' ? 'Track ' : kind === 'pattern' ? 'pattern ' : 'channel ') + key;
+  const displayName = (kind, key) => state.getName(kind, key) || (kind === 'track' ? 'Track ' + trackNo(key) : (kind === 'pattern' ? 'pattern ' : 'channel ') + key);
   const nameOf = (it) => displayName(entityKind(it), it.ref);
 
   // list pane entries: only things placed on a track (unplaced ones stay hidden)
-  const lists = { patterns: new Map(), samples: new Map(), automations: new Map() };
-  for (const it of items) {
-    const k = kindOf(it);
-    const tab = k === 'pattern' ? 'patterns' : k === 'automation' ? 'automations' : 'samples';
-    if (!lists[tab].has(it.ref)) lists[tab].set(it.ref, { ref: it.ref, kind: entityKind(it), type: k });
+  let lists;
+  function useArrangement(i) {
+    arrIndex = i; arr = model.arrangements[i]; items = arr.items;
+    const lastRow = Math.max(...items.map((it) => it.track), ...arr.tracks.filter((t) => t.name).map((t) => t.index), 1);
+    rows = Math.max(Math.min(lastRow + 1, arr.tracks.length), 10);
+    endTick = Math.max(...items.map((it) => it.start + it.length), tpb * 4);
+    lists = { patterns: new Map(), samples: new Map(), automations: new Map() };
+    for (const it of items) {
+      const k = kindOf(it);
+      const tab = k === 'pattern' ? 'patterns' : k === 'automation' ? 'automations' : 'samples';
+      if (!lists[tab].has(it.ref)) lists[tab].set(it.ref, { ref: it.ref, kind: entityKind(it), type: k });
+    }
   }
+  useArrangement(model.current);
 
   // ----- selection: what is selected is a set of "things with a colour" (a track, a pattern, a channel)
   const selected = new Map(); // "kind:key" -> { kind, key, type, name }, in the order they were picked
   const selKey = (kind, key) => `${kind}:${key}`;
   const isSel = (kind, key) => selected.has(selKey(kind, key));
   const entityOf = (it) => ({ kind: entityKind(it), key: it.ref, type: kindOf(it) });
-  const trackEntity = (n) => ({ kind: 'track', key: n, type: 'track' });
+  const trackEntity = (n) => ({ kind: 'track', key: trackKey(n), type: 'track' });
   const withName = (ent) => ({ ...ent, name: displayName(ent.kind, ent.key) }); // names are looked up when read, so a rename shows
   function changeSelection(fn) {
     fn();
@@ -167,7 +174,7 @@ export function mountViewer(host, model, opts) {
   const marqueeBox = () => ({ x0: Math.min(marquee.a.cx, marquee.b.cx), x1: Math.max(marquee.a.cx, marquee.b.cx), y0: Math.min(marquee.a.cy, marquee.b.cy), y1: Math.max(marquee.a.cy, marquee.b.cy) });
   const tracksInBox = (m) => { // track numbers whose rows the box touches
     const out = [];
-    const lastShown = Math.min(rows, model.tracks.length); // never a track the playlist doesn't draw
+    const lastShown = Math.min(rows, arr.tracks.length); // never a track the playlist doesn't draw
     for (let n = Math.max(1, Math.floor(m.y0 / rowH) + 1); n <= Math.min(lastShown, Math.floor(m.y1 / rowH) + 1); n++) out.push(n);
     return out;
   };
@@ -182,6 +189,7 @@ export function mountViewer(host, model, opts) {
   host.innerHTML = `
     <div class="pv">
       <div class="pv-list">
+        <div class="pv-arr"><select class="pv-arr__select" aria-label="arrangement"></select></div>
         <div class="pv-tabs" role="tablist" aria-label="project items">
           ${Object.keys(ICONS).map((k) => `<button type="button" role="tab" class="pv-tab" data-tab="${k}" aria-label="${TAB_LABEL[k]}" title="${TAB_LABEL[k]}">${ICONS[k]}</button>`).join('')}
         </div>
@@ -208,6 +216,12 @@ export function mountViewer(host, model, opts) {
   const $ = (s) => host.querySelector(s);
   const canvas = $('.pv-canvas'), ctx = canvas.getContext('2d');
   const listEl = $('.pv-items');
+
+  const arrSelect = $('.pv-arr__select');
+  model.arrangements.forEach((a, i) => arrSelect.add(new Option(a.name || `arrangement ${i + 1}`, i))); // names come from the file: set as text
+  const showArrName = () => { arrSelect.value = String(arrIndex); arrSelect.title = 'arrangement: ' + arrSelect.selectedOptions[0].text; }; // the full name on hover, as a long one is cut off
+  showArrName();
+  arrSelect.addEventListener('change', () => showArrangement(+arrSelect.value), { signal });
 
   let tab = 'patterns';
   // tile height in px per tab (alt+wheel over the list changes the current tab only)
@@ -269,7 +283,7 @@ export function mountViewer(host, model, opts) {
   // (the page calls retheme() when it changes)
   const readPal = () => {
     const cs = getComputedStyle(pv), v = (n) => cs.getPropertyValue('--pv-' + n).trim();
-    return { bg: v('bg'), grid: v('panel'), gridAlt: v('panel-alt'), line: v('line'), lineStrong: v('line-strong'), ruler: v('ruler'), markFill: v('mark-fill'), markLine: v('mark-line') };
+    return { bg: v('bg'), grid: v('panel'), gridAlt: v('panel-alt'), line: v('line'), lineStrong: v('line-strong'), markFill: v('mark-fill'), markLine: v('mark-line') };
   };
   let pal = readPal();
   const MIN_LIST = 112;
@@ -302,7 +316,8 @@ export function mountViewer(host, model, opts) {
   let W = 0, H = 0, dpr = 1;
   let scrollX = 0, scrollY = 0;
   let ppt = 0.3;       // pixels per tick
-  let rowH = 44;       // pixels per track
+  const ROW_H = 44;
+  let rowH = ROW_H;    // pixels per track
   const MIN_PPT = 0.01, MAX_PPT = 2.5, MIN_ROW = 14, MAX_ROW = 160;
   let fitted = false;
 
@@ -362,34 +377,33 @@ export function mountViewer(host, model, opts) {
     }
     g.restore();
 
-    // ruler
-    g.fillStyle = pal.bg; g.fillRect(HEAD_W, 0, gridW(), RULER_H);
+    // ruler: near-black in both themes, as in FL (measured from a screenshot)
     g.save(); g.beginPath(); g.rect(HEAD_W, 0, gridW(), RULER_H); g.clip();
-    g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.fillStyle = pal.ruler;
-    for (let b = Math.floor(b0 / step) * step; b <= b1; b += step) {
-      const x = Math.round(HEAD_W + b * barPx - scrollX);
-      g.fillStyle = pal.lineStrong; g.fillRect(x, RULER_H - 6, 1, 6);
-      g.fillStyle = pal.ruler; g.fillText(String(b + 1), x + 4, RULER_H / 2);
-    }
+    const dark = g.createLinearGradient(0, 0, 0, RULER_H - 3);
+    dark.addColorStop(0, '#0a050a'); dark.addColorStop(1, '#060106');
+    g.fillStyle = dark; g.fillRect(HEAD_W, 0, gridW(), RULER_H - 3);
+    ['#0b060b', '#120d12', '#060106'].forEach((c, i) => { g.fillStyle = c; g.fillRect(HEAD_W, RULER_H - 3 + i, gridW(), 1); }); // its bottom edge
+    g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.fillStyle = '#8a868b';
+    for (let b = Math.floor(b0 / step) * step; b <= b1; b += step) g.fillText(String(b + 1), Math.round(HEAD_W + b * barPx - scrollX) + 2, RULER_H / 2);
     g.restore();
 
     // track headers
     g.save();
     g.beginPath(); g.rect(0, RULER_H, HEAD_W, gridH()); g.clip();
     for (let r = r0; r < r1; r++) {
-      const y = RULER_H + r * rowH - scrollY, t = model.tracks[r];
-      const c = t ? state.get('track', r + 1) : DEFAULT_COLOUR;
+      const y = RULER_H + r * rowH - scrollY, has = r < arr.tracks.length, key = trackKey(r + 1);
+      const c = has ? state.get('track', key) : DEFAULT_COLOUR;
       g.fillStyle = rgbCss(c); rightRounded(g, 0, y, HEAD_W - 4, rowH - 1); g.fill();
       g.fillStyle = isLight(c) ? '#1d1a1d' : '#ffffff';
       g.font = '11px "Cascadia Mono", ui-monospace, Consolas, monospace';
-      g.fillText(clipText(g, displayName('track', r + 1), HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
+      g.fillText(clipText(g, has ? displayName('track', key) : `Track ${r + 1}`, HEAD_W - 14), 6, y + Math.min(rowH / 2, 12));
       if (rowH >= 24) { // a small track number in the bottom-right corner (skipped when the rows are squashed)
         g.save();
         g.font = '10px "Cascadia Mono", ui-monospace, Consolas, monospace'; g.textAlign = 'right'; g.textBaseline = 'bottom'; g.globalAlpha = 0.7;
         g.fillText(String(r + 1), HEAD_W - 10, y + rowH - 3);
         g.restore();
       }
-      if (isSel('track', r + 1)) outline(g, 0, y, HEAD_W - 4, rowH - 1, true);
+      if (has && isSel('track', key)) outline(g, 0, y, HEAD_W - 4, rowH - 1, true);
     }
     if (marquee?.heads) { // the box is over the track headers: it started there, or was dragged in from the playlist
       const m = marqueeBox();
@@ -437,7 +451,7 @@ export function mountViewer(host, model, opts) {
     // In FL the body of a clip (patterns, samples and automations alike) takes the TRACK's colour,
     // shaded; the title bar and the notes/waveform/line use the clip's own colour. (Checked on a
     // track with two differently coloured patterns: both bodies were the same shade of the track colour.)
-    g.fillStyle = shadeClip(state.get('track', it.track)).body; g.fillRect(x, y, w, h);
+    g.fillStyle = shadeClip(state.get('track', trackKey(it.track))).body; g.fillRect(x, y, w, h);
     const bar = Math.max(6, Math.min(Math.round(h * 0.55), Math.round(17.3 + 0.027 * h))); // title bar height incl. both edges: 19px at 50px rows, 23px at 218px rows (measured)
     if (bar >= 10 && w >= 3) {
       g.fillStyle = s.edge; g.fillRect(x, y, w, 1); g.fillRect(x, y + bar - 1, w, 1);
@@ -498,16 +512,32 @@ export function mountViewer(host, model, opts) {
     dpr = window.devicePixelRatio || 1;
     W = Math.round(r.width); H = Math.round(r.height);
     canvas.width = Math.round(W * dpr); canvas.height = Math.round(H * dpr);
-    if (!fitted) { // first layout: show about the first 48 bars (or the whole song if shorter)
-      fitted = true;
-      const bars = clamp(Math.ceil((endTick + tpb) / tpb), 8, 48);
-      ppt = clamp(gridW() / (bars * tpb), MIN_PPT, MAX_PPT);
-    }
+    if (!fitted) { fitted = true; fitView(); } // first layout
     redraw();
+  }
+  // from the start, showing about the first 48 bars (or the whole song if shorter)
+  function fitView() {
+    const bars = clamp(Math.ceil((endTick + tpb) / tpb), 8, 48);
+    ppt = clamp(gridW() / (bars * tpb), MIN_PPT, MAX_PPT);
+    rowH = ROW_H; scrollX = scrollY = 0;
   }
   const ro = new ResizeObserver(resize);
   ro.observe(canvas);
   addEventListener('resize', resize, { signal });
+
+  // ----- switching arrangement: each keeps its own zoom and scroll, as in FL. The selection goes, since the tracks are others
+  const views = new Map(); // arrangement index -> its view while another one shows
+  function showArrangement(i) {
+    if (i === arrIndex || !model.arrangements[i]) return;
+    closeRename();
+    views.set(arrIndex, { scrollX, scrollY, ppt, rowH });
+    selected.clear();
+    useArrangement(i); showArrName();
+    if (views.has(i)) ({ scrollX, scrollY, ppt, rowH } = views.get(i)); else fitView();
+    for (const k of Object.keys(tabScroll)) tabScroll[k] = 0;
+    renderList(); redraw();
+    onSelect(); onArrangement();
+  }
 
   // ----- wheel: plain = scroll, ctrl = horizontal zoom, alt = vertical zoom, shift = sideways
   canvas.addEventListener('wheel', (e) => {
@@ -612,7 +642,7 @@ export function mountViewer(host, model, opts) {
     if (y < RULER_H) return null;
     const row = Math.floor((y - RULER_H + scrollY) / rowH);
     if (row < 0 || row >= rows) return null;
-    if (x < HEAD_W) return model.tracks[row] ? trackEntity(row + 1) : null;
+    if (x < HEAD_W) return row < arr.tracks.length ? trackEntity(row + 1) : null;
     const inRow = (y - RULER_H + scrollY) - row * rowH;
     if (inRow < 1 || inRow >= rowH - 1) return null;
     for (let i = items.length - 1; i >= 0; i--) { // the last one is drawn on top
@@ -692,7 +722,8 @@ export function mountViewer(host, model, opts) {
 
   return {
     destroy() { ac.abort(); unsubscribe(); ro.disconnect(); listRO.disconnect(); pvRO.disconnect(); cancelAnimationFrame(raf); cancelAnimationFrame(rf); host.innerHTML = ''; },
-    redraw, refresh, clearSelection,
+    redraw, refresh, clearSelection, showArrangement,
+    getArrangement: () => arr,
     getSelection: () => [...selected.values()].map(withName),
     retheme() { pal = readPal(); refresh(); }, // the theme changed: read the canvas colours again
   };

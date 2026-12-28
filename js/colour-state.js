@@ -3,7 +3,9 @@
 // download time, using changes().
 //
 // A colour belongs to one of three kinds, each keyed by its FL index:
-//   'track'   (1-based playlist track)   'pattern'   'channel' (samples and automations)
+//   'track'   'pattern'   'channel' (samples and automations)
+// A track's key is its place in model.tracks counting from 1, so the second arrangement's tracks follow on from the
+// first's (its track 1 is usually 501). Patterns and channels are shared by every arrangement.
 import { toHex } from './flp-model.js';
 
 // shown for a pattern that has no colour of its own in the file
@@ -59,11 +61,12 @@ export function createColourState(model) {
     if (past.length > MAX_STEPS) past.shift();
     future.length = 0; // a new change replaces whatever could have been redone
   }
-  function step(source, dest, side) {
-    const s = source.pop(); if (!s) return;
+  function step(source, dest, side) { // returns what it changed
+    const s = source.pop(); if (!s) return [];
     s.group = null; // later changes never join a step that has been moved
     for (const c of s.changes.values()) store(c.field)[c.kind].set(c.key, c[side]);
     dest.push(s); emit();
+    return [...s.changes.values()];
   }
 
   // everything that has a colour or a name: a rename can reach a pattern or channel the file has no entry for
@@ -98,8 +101,8 @@ export function createColourState(model) {
     setMany(entries, hex, group) { api.setEach(entries.map((e) => ({ kind: e.kind, key: e.key, hex })), group); },
     // colours can differ per entry: [{kind, key, hex}] (the gradient builder uses this)
     setEach(list, group) { apply(list.map((e) => ({ field: 'colour', kind: e.kind, key: e.key, value: e.hex })), group); },
-    undo() { step(past, future, 'from'); },
-    redo() { step(future, past, 'to'); },
+    undo: () => step(past, future, 'from'), // [{ field, kind, key, from, to }]
+    redo: () => step(future, past, 'to'),
     undoCount: () => past.length,
     redoCount: () => future.length,
     nameChanged: (kind, k) => (nameCur[kind].get(k) ?? '') !== (nameOrig[kind].get(k) ?? ''),

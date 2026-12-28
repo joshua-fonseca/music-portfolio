@@ -64,11 +64,12 @@ const PLURAL = { track: 'tracks', pattern: 'patterns', sample: 'samples', automa
 // what a colour change touches: the selection, plus (with "all in track") everything placed on each selected track
 function targets() {
   const sel = viewer?.getSelection() || [];
-  if (!allInTrack || !project) return sel;
+  if (!allInTrack || !viewer) return sel;
+  const arr = viewer.getArrangement();
   const out = new Map(), add = (kind, key) => out.set(kind + ':' + key, { kind, key });
   for (const s of sel) {
     add(s.kind, s.key);
-    if (s.kind === 'track') for (const it of project.model.items) if (it.track === s.key) add(it.kind === 'pattern' ? 'pattern' : 'channel', it.ref);
+    if (s.kind === 'track') for (const it of arr.items) if (arr.trackOffset + it.track === s.key) add(it.kind === 'pattern' ? 'pattern' : 'channel', it.ref);
   }
   return [...out.values()];
 }
@@ -131,7 +132,14 @@ function syncHistory() {
 }
 function travel(what) {
   if (!colours || !colours[what + 'Count']()) return;
-  endStroke(); colours[what](); syncPickerToSelection(); gradMessage('');
+  endStroke();
+  // if what just changed isn't in the arrangement showing, go to one that has it. Tracks decide when there are any, as
+  // each belongs to one arrangement; patterns and channels can be placed in several
+  const changed = colours[what](), tracks = changed.filter((c) => c.kind === 'track'), look = tracks.length ? tracks : changed;
+  const shows = (arr) => look.some((c) => (c.kind === 'track' ? c.key > arr.trackOffset && c.key <= arr.trackOffset + arr.tracks.length
+    : arr.items.some((it) => it.kind === c.kind && it.ref === c.key)));
+  if (!shows(viewer.getArrangement())) viewer.showArrangement(project.model.arrangements.findIndex(shows));
+  syncPickerToSelection(); gradMessage('');
 }
 for (const [what, b] of Object.entries(hist)) b.addEventListener('click', () => travel(what));
 addEventListener('keydown', (e) => {
@@ -329,15 +337,15 @@ const hideBanner = () => { $('banner').hidden = true; };
 
 grad.apply.addEventListener('click', () => {
   if (!project) return;
-  const stops = currentStops();
-  const from = Number(grad.from.value), to = Number(grad.to.value), max = project.model.tracks.length;
+  const stops = currentStops(), arr = viewer.getArrangement();
+  const from = Number(grad.from.value), to = Number(grad.to.value), max = arr.tracks.length;
   if (!stops) {
     paintGradient();
     return gradMessage(modeSwitch.value() === 'image' ? 'choose an image first' : 'enter both colours as hex, like #aabbcc', true);
   }
   if (!Number.isInteger(from) || !Number.isInteger(to) || from < 1 || to > max) return gradMessage(`tracks must be whole numbers from 1 to ${max}`, true);
   if (from > to) return gradMessage('the first track must come before the last track', true);
-  const plan = planRamp(project.model.items, stops, from, to);
+  const plan = planRamp(arr.items, stops, from, to, arr.trackOffset);
   if (plan.conflicts.length) { // block the whole apply: nothing is changed
     showConflicts(plan.conflicts);
     return gradMessage('nothing was applied. see the box above', true);
@@ -348,10 +356,12 @@ grad.apply.addEventListener('click', () => {
   gradMessage(`applied to tracks ${from} to ${to}`);
 });
 
-// default range: track 1 through the last track that has a name or clips
-function defaultRange(model) {
-  const last = Math.max(1, ...model.items.map((i) => i.track), ...model.tracks.filter((t) => t.name).map((t) => t.index));
-  return [1, Math.min(last, model.tracks.length)];
+// the range starts as track 1 through the last track that has a name or clips, in the arrangement showing
+function resetRange() {
+  const { items, tracks } = viewer.getArrangement();
+  const last = Math.max(1, ...items.map((i) => i.track), ...tracks.filter((t) => t.name).map((t) => t.index));
+  grad.from.max = grad.to.max = String(tracks.length);
+  grad.from.value = '1'; grad.to.value = String(Math.min(last, tracks.length));
 }
 
 function resetControls() {
@@ -488,16 +498,18 @@ async function loadFile(file, { caption = 'successfully uploaded' } = {}) {
   viewer?.destroy(); resetControls();
   showStage('loaded'); // the host must be visible before it is measured
   colours = createColourState(result.model);
-  viewer = mountViewer($('pv-host'), result.model, { state: colours, onSelect: () => { syncPickerToSelection(); syncSelection(); } });
+  viewer = mountViewer($('pv-host'), result.model, {
+    state: colours,
+    onSelect: () => { syncPickerToSelection(); syncSelection(); },
+    onArrangement: () => { resetRange(); gradMessage(''); hideBanner(); },
+  });
   full.paint(); theme.paint();
   // changes come in fast while the picker is dragged: the left side is repainted at most once a frame
   let paintRaf = 0;
   unsubscribe = colours.subscribe(() => { paintRaf ||= requestAnimationFrame(() => { paintRaf = 0; paintSelection(); }); });
   picker.setEnabled(true);
-  const [from, to] = defaultRange(result.model);
   gradEls.forEach((el) => { el.disabled = false; });
-  grad.from.max = grad.to.max = String(result.model.tracks.length);
-  grad.from.value = String(from); grad.to.value = String(to);
+  resetRange();
   syncSelection();
 }
 

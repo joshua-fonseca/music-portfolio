@@ -1,5 +1,5 @@
-// Reads the parts of a parsed .flp that matter for recolouring: playlist tracks,
-// patterns, Channel Rack channels and playlist items. Read-only; see flp.js.
+// Reads the parts of a parsed .flp that matter for recolouring: arrangements (each with its own playlist
+// tracks and items), patterns and Channel Rack channels. Read-only; see flp.js.
 import { eventData } from './flp.js';
 
 // bytes per playlist item: 80 from FL 25, 60 in FL 24 (same layout for everything read here, FL 25 added to the end).
@@ -14,19 +14,28 @@ const rgb = (d, o = 0) => ({ r: d[o], g: d[o + 1], b: d[o + 2] });
 export const toHex = ({ r, g, b }) => '#' + [r, g, b].map((x) => x.toString(16).padStart(2, '0')).join('');
 
 export function buildModel(p) {
-  const tracks = [], patterns = new Map(), channels = new Map(), items = [];
+  const tracks = [], patterns = new Map(), channels = new Map();
+  // Each arrangement is a block of events: its id, name and playlist, then its tracks, numbered from 1 again. Patterns
+  // and channels are shared by all of them. `tracks` lists every arrangement's tracks in a row; an arrangement's
+  // own start after `trackOffset` of them
+  const arrangements = [];
+  let arr = null, currentId = 0;
+  const addArrangement = (id) => { arr = { id, name: '', trackOffset: tracks.length, tracks: [], items: [], playlist: null }; arrangements.push(arr); };
   let num = 4, den = 4;
   let curTrack = null, curPat = null, curChan = null;
-  let playlist = null;
   let version = '';
   for (let ei = 0; ei < p.events.length; ei++) {
     const e = p.events[ei];
     const d = eventData(p, e);
     const dv = new DataView(d.buffer, d.byteOffset, d.byteLength);
     switch (e.id) {
+      case 99: addArrangement(dv.getUint16(0, true)); curTrack = curPat = curChan = null; break;
+      case 241: if (arr) arr.name = text16(d); break;
+      case 100: currentId = dv.getUint16(0, true); break; // the arrangement that was open in FL
       case 238: // playlist track: u32 index (1-based), colour RGB+pad, ...
+        if (!arr) addArrangement(0);
         curTrack = { index: dv.getUint32(0, true), colour: rgb(d, 4), colourEvent: e, name: '', nameEvent: null };
-        tracks.push(curTrack); curPat = curChan = null; break;
+        tracks.push(curTrack); arr.tracks.push(curTrack); curPat = curChan = null; break;
       case 239: if (curTrack) { curTrack.name = text16(d); curTrack.nameEvent = e; } break;
       case 65: { // pattern. The file lists each pattern twice: first with its note data (next event 224),
         // then in a properties block (name, colour...). Only the properties block matters here.
@@ -47,7 +56,7 @@ export function buildModel(p) {
       case 17: num = d[0] || 4; break; // time signature numerator
       case 18: den = d[0] || 4; break; // denominator
       case 199: version = text8(d); break; // FL version, like "25.1.6.4997"
-      case 233: playlist = { d, dv }; break;
+      case 233: if (!arr) addArrangement(0); arr.playlist = { d, dv }; break; // no data when it is empty
     }
   }
   const major = parseInt(version, 10);
@@ -55,14 +64,14 @@ export function buildModel(p) {
   // multiple of the item size would otherwise load as nonsense, so the version is checked too
   // a file without a version event is taken as FL 25 or newer
   const ITEM_SIZE = itemSize(Number.isNaN(major) ? 25 : major);
-  let playlistOk = !!playlist && playlist.d.length % ITEM_SIZE === 0 && !(major < MIN_MAJOR);
-  if (playlistOk) {
+  let playlistOk = !!arrangements.length && arrangements.every((a) => a.playlist && a.playlist.d.length % ITEM_SIZE === 0) && !(major < MIN_MAJOR);
+  if (playlistOk) for (const { items, playlist } of arrangements) {
     for (let o = 0; o + ITEM_SIZE <= playlist.d.length; o += ITEM_SIZE) {
       const v = playlist.dv;
       const base = v.getUint16(o + 4, true), idx = v.getUint16(o + 6, true);
       items.push({
         start: v.getUint32(o, true), length: v.getUint32(o + 8, true),
-        track: TRACK_COUNT - v.getUint16(o + 12, true), // stored reversed; 1 = top track
+        track: TRACK_COUNT - v.getUint16(o + 12, true), // stored reversed; 1 = the arrangement's top track
         disabled: (v.getUint16(o + 18, true) & 0x2000) !== 0, // the clip is switched off in the playlist (greyed out in FL)
         kind: idx > base ? 'pattern' : 'channel', ref: idx > base ? idx - base : idx, base, idx,
       });
@@ -72,5 +81,6 @@ export function buildModel(p) {
     if (items.some((it) => it.start > 2 ** 28 || it.length > 2 ** 28)) { playlistOk = false; items.length = 0; }
   }
   const ppq = p.bytes[12] | (p.bytes[13] << 8); // ticks per beat (quarter note)
-  return { tracks, patterns, channels, items, playlistOk, version, ppq, ticksPerBar: Math.round((ppq * 4 * num) / den) };
+  const current = Math.max(0, arrangements.findIndex((a) => a.id === currentId));
+  return { tracks, patterns, channels, arrangements, current, playlistOk, version, ppq, ticksPerBar: Math.round((ppq * 4 * num) / den) };
 }

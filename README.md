@@ -91,7 +91,7 @@ Publish the repository root to any static host. GitHub Pages is enabled on this 
 - **Paste-a-link favourites:** give a YouTube link and the title, artist and thumbnail are looked up for you. Anything you type in the CSV takes priority
 - **Click-to-play videos:** YouTube videos show a thumbnail first and only load the player on click. If a video can't be played, a "watch on YouTube" link appears instead
 - **Accessible by default:** skip link, labelled navigation, popups that trap focus and return it on close, and a notice for links that open in a new tab
-- **FL colourizer:** recolours and renames the tracks, patterns, samples and automations of an FL Studio 24 or newer project, then downloads a new copy. The original file is never changed
+- **FL colourizer:** recolours and renames the tracks, patterns, samples and automations of an FL Studio 24 or newer project, in any of its arrangements, then downloads a new copy. The original file is never changed
 - **Thumbnail maker:** puts pixel text, an arrow and an icon over a background image, and exports a 1920 × 1080 `.jpg` or `.png`
 - **Tools run in the browser:** projects and images are never uploaded. Both tools need a desktop-sized window
 - **Dark mode:** follows the system theme until you pick one with the toggle

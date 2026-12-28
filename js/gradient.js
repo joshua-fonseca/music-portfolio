@@ -43,17 +43,18 @@ export const gradient = (first, second, n) => ramp([first, second], n);
 
 // Plan a gradient over tracks from..to (1-based, inclusive).
 //   stops: two or more colours the gradient runs through (two for the plain builder, more for "from image")
-//   items: the playlist items ({track, kind: 'pattern'|'channel', ref})
+//   items: the arrangement's playlist items ({track, kind: 'pattern'|'channel', ref})
+//   trackOffset: added to a track's number to get its key in the colour state
 // Returns { entries, conflicts }:
 //   entries   [{kind, key, hex}] to set: every track in range, and every pattern / channel on them
-//   conflicts [{kind, key, tracks}] anything that sits on tracks in the range which would get
+//   conflicts [{kind, key, tracks}] (track numbers, not keys) anything that sits on tracks in the range which would get
 //             different colours. Only tracks in this range count; the same item on a track
 //             outside the range is not a conflict.
 // When there are conflicts nothing should be applied.
-export function planRamp(items, stops, from, to) {
+export function planRamp(items, stops, from, to, trackOffset = 0) {
   const cols = ramp(stops, to - from + 1);
   const entries = [];
-  for (let t = from; t <= to; t++) entries.push({ kind: 'track', key: t, hex: cols[t - from] });
+  for (let t = from; t <= to; t++) entries.push({ kind: 'track', key: trackOffset + t, hex: cols[t - from] });
   const seen = new Map(); // "kind:key" -> { kind, key, colours: Set, tracks: Set }
   for (const it of items) {
     if (it.track < from || it.track > to) continue;
