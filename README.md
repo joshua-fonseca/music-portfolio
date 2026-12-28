@@ -42,13 +42,34 @@ Clone the repo and start a server as shown in [Installing / Getting started](#in
 
 ```
 index.html, about.html,
-originals.html, remakes.html   the four pages
-css/styles.css                 all styling and theme tokens
-js/shell.js                    shared navbar, footer and popups
+originals.html, remakes.html   the music pages
+tools.html                     introduces the two tools below
+fl-colourizer.html             recolours and renames FL Studio projects
+thumbnail-maker.html           makes YouTube thumbnails
+
+css/styles.css                 site-wide styling and theme tokens
+css/tools.css                  tools page, fl colourizer and shared tool controls
+css/thumbnail.css              thumbnail maker only
+
+js/shell.js                    shared navbar, footer, popups and theme
 js/csv.js                      small CSV loader
 js/youtube.js                  link parsing, thumbnails, YouTube lookups
 js/originals.js, remakes.js,
-js/favourites.js               page logic
+js/favourites.js, sound.js     page logic
+js/viewer-chrome.js            theme and full screen buttons, both tools
+
+js/fl-colourizer.js            fl colourizer page logic
+js/flp.js, flp-model.js,
+js/flp-recolour.js             reading and writing .flp files
+js/playlist-view.js            the playlist viewer
+js/colour-state.js             edited colours and names, undo and redo
+js/colourpicker.js,
+js/gradient.js, palette.js     colour picker and gradient builder
+
+js/thumbnail.js                thumbnail maker page logic
+js/recent-images.js            images kept in the browser for reuse
+js/gem-scrollbar.js            scrollbar for the recent images
+
 data/                          CSV content for each page
 assets/                        fonts, images and the favicon
 wireframes/                    the original design mockups
@@ -70,10 +91,12 @@ Publish the repository root to any static host. GitHub Pages is enabled on this 
 - **Paste-a-link favourites:** give a YouTube link and the title, artist and thumbnail are looked up for you. Anything you type in the CSV takes priority
 - **Click-to-play videos:** YouTube videos show a thumbnail first and only load the player on click. If a video can't be played, a "watch on YouTube" link appears instead
 - **Accessible by default:** skip link, labelled navigation, popups that trap focus and return it on close, and a notice for links that open in a new tab
+- **FL colourizer:** recolours and renames the tracks, patterns, samples and automations of an FL Studio 24 or newer project, then downloads a new copy. The original file is never changed
+- **Thumbnail maker:** puts pixel text, an arrow and an icon over a background image, and exports a 1920 × 1080 `.jpg` or `.png`
+- **Tools run in the browser:** projects and images are never uploaded. Both tools need a desktop-sized window
+- **Dark mode:** follows the system theme until you pick one with the toggle
 - **Responsive navigation** with a mobile menu
 - **Scraper-resistant contact:** the email address is assembled in JavaScript instead of being written in the HTML
-
-Dark mode is not finished yet. The toggle is in place but currently shows a "not implemented yet" notice.
 
 ## Configuration
 
