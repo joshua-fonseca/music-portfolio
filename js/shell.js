@@ -172,14 +172,6 @@ document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
     root.classList.add('theme-fade');
     applyTheme();
     syncThemeToggles();
-
-// follow the OS live (e.g. auto dark at night) until the user picks a theme
-systemDark.addEventListener('change', () => {
-  if (savedTheme()) return;
-  theme = systemTheme();
-  applyTheme();
-  syncThemeToggles();
-});
     clearTimeout(fadeTimer);
     fadeTimer = setTimeout(() => root.classList.remove('theme-fade'), 450);
     if (btn.closest('.menu-list')) closeMenu(false);
