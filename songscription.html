@@ -1,0 +1,84 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>SongScription | Embedded</title>
+
+    <!-- Custom iframe support -->
+    <script src="https://unpkg.com/@ungap/custom-elements-builtin"></script>
+    <script type="module" src="https://unpkg.com/x-frame-bypass"></script>
+
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            margin: 0;
+            font-family: Arial, sans-serif;
+            background: #111;
+            color: white;
+        }
+
+        nav {
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0 24px;
+            background: #1b1b1b;
+            border-bottom: 1px solid #333;
+        }
+
+        nav h2 {
+            font-size: 18px;
+            margin: 0;
+        }
+
+        nav a {
+            color: #aaa;
+            text-decoration: none;
+        }
+
+        nav a:hover {
+            color: white;
+        }
+
+        main {
+            width: 100%;
+            height: calc(100vh - 60px);
+        }
+
+        iframe {
+            display: block;
+            width: 100%;
+            height: 100%;
+            border: none;
+            background: white;
+        }
+    </style>
+</head>
+
+<body>
+
+    <nav>
+        <h2>SongScription Embed</h2>
+        <a href="https://www.songscription.ai/"
+           target="_blank"
+           rel="noopener noreferrer">
+            Open Original Website ↗
+        </a>
+    </nav>
+
+    <main>
+        <iframe
+            is="x-frame-bypass"
+            src="https://www.songscription.ai/"
+            title="SongScription AI"
+        ></iframe>
+    </main>
+
+</body>
+</html>
